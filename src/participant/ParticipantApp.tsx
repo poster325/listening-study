@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { STUDY } from '../config/study';
+import { Shell } from '../components/Shell';
+import { Button, Card, Spinner } from '../components/ui';
+import { cryptoRng, newSessionId } from '../lib/random';
+import { SCHEDULE, configHash, liveReadiness, stimuliForMode, store, validateMode } from '../lib/runtime';
+import { findSlot, normalizeCode } from '../lib/schedule';
+import { createSession, markResumed, type AssignmentInput } from '../lib/session';
+import { DuplicateSubmissionError } from '../lib/storage';
+import type { ConditionId, Session, SessionMode } from '../lib/types';
+import { IntroScreen } from './IntroScreen';
+import { PlaybackCheckScreen } from './PlaybackCheckScreen';
+import { PreSurveyScreen } from './PreSurveyScreen';
+import { ListeningScreen } from './ListeningScreen';
+import { BackgroundScreen } from './BackgroundScreen';
+import { CompleteScreen } from './CompleteScreen';
+
+export type Updater = (fn: (s: Session, now: number) => Session) => void;
+
+type Gate = 'ok' | 'unavailable' | 'needs-link' | 'invalid-link' | 'used-link';
+
+export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionMode; forcedCondition?: ConditionId; code?: string | null }) {
+  const [loading, setLoading] = useState(true);
+  const [gate, setGate] = useState<Gate>('ok');
+  const [session, setSession] = useState<Session | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  const persist = useCallback((next: Session) => {
+    saveQueue.current = saveQueue.current
+      .then(async () => {
+        if (next.status === 'completed') await store.submit(next);
+        else await store.save(next);
+        setSaveError(null);
+      })
+      .catch((err) => {
+        if (err instanceof DuplicateSubmissionError) return;
+        console.error(err);
+        setSaveError('Your progress could not be saved on this device. Please keep this page open and contact the research team.');
+      });
+  }, []);
+
+  const requiresCode = mode === 'live' && STUDY.assignment.mode === 'schedule';
+  const slot = code ? findSlot(SCHEDULE, code) : null;
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let s = await store.loadActive(mode);
+      // A new personal link on a device whose previous participant has finished starts afresh.
+      if (s?.status === 'completed' && code && s.assignment?.code !== normalizeCode(code)) {
+        await store.setActive(mode, null);
+        s = null;
+      }
+      let nextGate: Gate = 'ok';
+      if (!s) {
+        const ready = mode === 'live' ? liveReadiness().ok : validateMode('demo').ok;
+        if (!ready) nextGate = 'unavailable';
+        else if (code && !slot) nextGate = 'invalid-link';
+        else if (requiresCode && !slot) nextGate = 'needs-link';
+        else if (slot && (await store.list()).some((x) => x.mode === mode && x.assignment?.code === slot.code)) nextGate = 'used-link';
+      }
+      if (cancelled) return;
+      const resumed = s ? markResumed(s, Date.now()) : null;
+      sessionRef.current = resumed;
+      setSession(resumed);
+      setGate(nextGate);
+      setLoading(false);
+      if (resumed && resumed !== s) persist(resumed);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, code, slot, requiresCode, persist]);
+
+  const update: Updater = useCallback(
+    (fn) => {
+      const cur = sessionRef.current;
+      if (!cur) return;
+      let next: Session;
+      try {
+        next = fn(cur, Date.now());
+      } catch (err) {
+        console.warn('Ignored invalid transition:', err);
+        return;
+      }
+      if (next === cur) return;
+      sessionRef.current = next;
+      setSession(next);
+      persist(next);
+    },
+    [persist],
+  );
+
+  const start = useCallback(async () => {
+    const readiness = mode === 'live' ? liveReadiness().ok : validateMode('demo').ok;
+    if (!readiness || sessionRef.current || gate !== 'ok') return;
+    let assignment: AssignmentInput | undefined;
+    if (slot) {
+      assignment = { method: 'schedule', ...slot, seed: STUDY.assignment.seed };
+    } else if (mode === 'demo' && forcedCondition) {
+      assignment = { method: 'demo-forced', condition: forcedCondition };
+    }
+    const s = createSession({
+      sessionId: newSessionId(),
+      mode,
+      studyId: STUDY.studyId,
+      configVersion: STUDY.version,
+      configHash: configHash(mode),
+      stimuli: stimuliForMode(mode).filter((x) => x.enabled),
+      conditions: STUDY.conditions,
+      extraTagPosition: STUDY.extraTagPosition,
+      rng: cryptoRng,
+      now: Date.now(),
+      assignment,
+      userAgent: navigator.userAgent,
+    });
+    sessionRef.current = s;
+    setSession(s);
+    persist(s);
+    await saveQueue.current;
+    await store.setActive(mode, s.sessionId);
+  }, [mode, forcedCondition, slot, gate, persist]);
+
+  const stepKey = session ? `${session.phase}:${session.preIndex}:${session.listenIndex}` : 'none';
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [stepKey]);
+
+  const banner = (
+    <>
+      {mode === 'demo' && <DemoBanner session={session} />}
+      {saveError && (
+        <div role="alert" className="bg-danger/15 px-4 py-3 text-center text-sm text-danger">
+          {saveError}
+        </div>
+      )}
+    </>
+  );
+
+  if (loading) {
+    return (
+      <Shell phase={null} banner={banner}>
+        <div className="flex justify-center py-20">
+          <Spinner className="size-6" />
+        </div>
+      </Shell>
+    );
+  }
+
+  if (!session) {
+    const messages: Record<Exclude<Gate, 'ok'>, [string, string]> = {
+      unavailable: [STUDY.unavailable.heading, STUDY.unavailable.body],
+      'needs-link': [STUDY.access.needsLinkHeading, STUDY.access.needsLinkBody],
+      'invalid-link': [STUDY.access.invalidLinkHeading, STUDY.access.invalidLinkBody],
+      'used-link': [STUDY.access.usedLinkHeading, STUDY.access.usedLinkBody],
+    };
+    if (gate !== 'ok') {
+      const [heading, body] = messages[gate];
+      return (
+        <Shell phase={null} banner={banner}>
+          <Card className="text-center">
+            <h1 className="text-2xl font-bold">{heading}</h1>
+            <p className="mt-3 text-muted">{body}</p>
+          </Card>
+        </Shell>
+      );
+    }
+    return (
+      <Shell phase="intro" banner={banner}>
+        <IntroScreen onStart={start} />
+      </Shell>
+    );
+  }
+
+  switch (session.phase) {
+    case 'check':
+      return (
+        <Shell phase="check" banner={banner}>
+          <PlaybackCheckScreen session={session} update={update} />
+        </Shell>
+      );
+    case 'pre':
+      return (
+        <Shell phase="pre" banner={banner}>
+          <PreSurveyScreen session={session} update={update} />
+        </Shell>
+      );
+    case 'listen':
+      return <ListeningScreen session={session} update={update} banner={banner} />;
+    case 'background':
+      return (
+        <Shell phase="background" banner={banner}>
+          <BackgroundScreen session={session} update={update} />
+        </Shell>
+      );
+    default:
+      return (
+        <Shell phase="complete" banner={banner}>
+          <CompleteScreen session={session} />
+        </Shell>
+      );
+  }
+}
+
+function DemoBanner({ session }: { session: Session | null }) {
+  const restart = async () => {
+    await store.setActive('demo', null);
+    window.location.reload();
+  };
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-amber-400 px-4 py-2 text-center text-[13px] font-semibold text-black">
+      <span>
+        DEMO MODE — placeholder tags and generated tones, not research material. Data is marked as demo.
+        {session && ` Condition ${session.condition} (${session.conditionLabel})${session.assignment?.slot ? `, slot ${session.assignment.slot}` : ''}.`}
+      </span>
+      <Button variant="ghost" className="min-h-7 rounded-full bg-black/10 px-3 py-0 text-[12px] !text-black hover:bg-black/20" onClick={restart}>
+        Restart demo
+      </Button>
+    </div>
+  );
+}

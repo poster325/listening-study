@@ -1,0 +1,169 @@
+export type ConditionId = 'A' | 'B';
+export type SessionMode = 'live' | 'demo';
+export type Phase = 'intro' | 'check' | 'pre' | 'listen' | 'background' | 'complete';
+export type SessionStatus = 'in_progress' | 'completed';
+export type Recognition = 'no' | 'unsure' | 'yes';
+
+export interface StimulusConfig {
+  id: string;
+  displayTitle: string;
+  /** Relative to the site root (e.g. "audio/track-01.mp3") or an absolute URL. */
+  audioUrl: string;
+  /** Optional. Empty uses the built-in neutral artwork. */
+  artworkUrl: string;
+  descriptiveTags: string[];
+  enabled: boolean;
+  /** Researcher-only notes; never shown to participants. */
+  notes?: string;
+}
+
+/** The stimulus as frozen into a session at assignment time. */
+export interface SessionStimulus {
+  stimulusId: string;
+  displayTitle: string;
+  audioUrl: string;
+  artworkUrl: string;
+  descriptiveTags: string[];
+  displayedTags: string[];
+}
+
+export interface ScaleOption {
+  value: number;
+  label: string;
+}
+
+export interface ChoiceOption {
+  value: string;
+  label: string;
+}
+
+export type BackgroundItem =
+  | { id: string; type: 'choice'; prompt: string; options: ChoiceOption[]; required: boolean }
+  | { id: string; type: 'scale'; prompt: string; options: ScaleOption[]; required: boolean }
+  | { id: string; type: 'text'; prompt: string; placeholder?: string; required: boolean; maxLength: number };
+
+export interface ItemTiming {
+  shownAt: string;
+  firstResponseAt: string | null;
+  lastResponseAt: string | null;
+  submittedAt: string | null;
+  /** ms from first display to first selection */
+  firstResponseMs: number | null;
+  /** ms from first display to the Continue click */
+  submitMs: number | null;
+  changes: number;
+}
+
+export interface WillingnessResponse extends ItemTiming {
+  stimulusId: string;
+  position: number;
+  displayedTags: string[];
+  value: number | null;
+}
+
+export type PlaybackEventType =
+  | 'load_start'
+  | 'ready'
+  | 'play'
+  | 'pause'
+  | 'ended'
+  | 'ended_incomplete'
+  | 'replay'
+  | 'waiting'
+  | 'error'
+  | 'play_rejected'
+  | 'seek_blocked'
+  | 'rate_blocked'
+  | 'gap_not_counted'
+  | 'volume'
+  | 'retry'
+  | 'completed';
+
+export interface PlaybackEvent {
+  type: PlaybackEventType;
+  at: string;
+  mediaTime: number;
+  volume: number;
+  detail?: string;
+}
+
+export interface PlaybackRecord {
+  duration: number | null;
+  /** Merged [start, end] media-time intervals actually played. */
+  intervals: [number, number][];
+  coveredSeconds: number;
+  coverageRatio: number;
+  /** Seconds played while volume was 0 or muted (counted in coverage, flagged separately). */
+  silentSeconds: number;
+  playCount: number;
+  pauseCount: number;
+  endedCount: number;
+  replayCount: number;
+  errorCount: number;
+  blockedSeekCount: number;
+  firstPlayAt: string | null;
+  completed: boolean;
+  completedAt: string | null;
+  events: PlaybackEvent[];
+}
+
+export interface ListeningResponse {
+  stimulusId: string;
+  position: number;
+  presentedAt: string;
+  playback: PlaybackRecord;
+  liking: number | null;
+  likingTiming: ItemTiming | null;
+  recognition: Recognition | null;
+  recognitionTiming: ItemTiming | null;
+  /** When the rating questions became available (first complete playback). */
+  ratingsShownAt: string | null;
+  submittedAt: string | null;
+}
+
+export interface SessionAssignment {
+  method: 'schedule' | 'random' | 'demo-forced';
+  slot: number | null;
+  pair: number | null;
+  code: string | null;
+  seed: number | null;
+}
+
+export interface Session {
+  schema: 1;
+  assignment: SessionAssignment;
+  sessionId: string;
+  mode: SessionMode;
+  studyId: string;
+  configVersion: string;
+  configHash: string;
+  condition: ConditionId;
+  conditionLabel: string;
+  status: SessionStatus;
+  phase: Phase;
+  createdAt: string;
+  updatedAt: string;
+  consent: { consentedAt: string; ageConfirmed: true };
+  userAgent: string;
+  resumes: string[];
+  stimuli: SessionStimulus[];
+  preOrder: string[];
+  listenOrder: string[];
+  preIndex: number;
+  listenIndex: number;
+  playbackCheck: {
+    startedAt: string;
+    playedSeconds: number;
+    confirmedAt: string | null;
+    headphonesConfirmed: boolean;
+  } | null;
+  volume: number;
+  willingness: Record<string, WillingnessResponse>;
+  listening: Record<string, ListeningResponse>;
+  background: {
+    shownAt: string | null;
+    submittedAt: string | null;
+    answers: Record<string, string | number | null>;
+  };
+  completedAt: string | null;
+}
