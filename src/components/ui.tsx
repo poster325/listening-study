@@ -211,9 +211,9 @@ export function CheckQuestion({
 
 export function TagChips({ tags }: { tags: readonly string[] }) {
   return (
-    <ul className="flex flex-wrap gap-2" aria-label="Tags">
+    <ul className="flex flex-wrap gap-3" aria-label="Tags">
       {tags.map((t) => (
-        <li key={t} className="rounded-full bg-elevated px-3 py-1 text-[13px] font-medium text-white/90">
+        <li key={t} className="rounded-full bg-white px-5 py-2.5 text-2xl font-bold tracking-tight text-black sm:px-6 sm:py-3 sm:text-3xl">
           {t}
         </li>
       ))}

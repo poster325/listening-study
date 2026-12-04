@@ -2,30 +2,35 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { STUDY } from '../config/study';
 import { STIMULUS_CANDIDATES } from '../config/stimuli';
 import { Button, Checkbox, LogoMark, cx } from '../components/ui';
+import { deleteRemoteSessions, fetchRemoteCsv, fetchRemoteSessions, forgetResearcherKey } from '../lib/api';
 import { RATINGS_COLUMNS, downloadText, ratingsRows, sessionColumns, sessionRows, toCsv, toJson } from '../lib/export';
 import { allItems } from '../lib/questionnaire';
-import { positionCounts } from '../lib/schedule';
-import {
-  SCHEDULE,
-  configHash,
-  effectiveCandidates,
-  getSelectionOverride,
-  liveReadiness,
-  resolveAssetUrl,
-  setSelectionOverride,
-  storageIsPersistent,
-  store,
-} from '../lib/runtime';
+import { recordingPoolLabel, songsInOrder, tagConditionLabel } from '../lib/schedule';
+import { SCHEDULE, configHash, liveReadiness, resolveAssetUrl, storageIsPersistent, store } from '../lib/runtime';
 import type { ConditionId, Session, StimulusConfig } from '../lib/types';
 
-export function ResearcherApp() {
+export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [override, setOverride] = useState(getSelectionOverride());
-  const [draft, setDraft] = useState<string[]>(() => effectiveCandidates().filter((s) => s.enabled).map((s) => s.id));
+  const [source, setSource] = useState<'server' | 'device'>('server');
   const [includeDemo, setIncludeDemo] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const refresh = useCallback(() => store.list().then(setSessions), []);
+  const refresh = useCallback(() => {
+    return fetchRemoteSessions(researcherKey).then(async (remote) => {
+      if (remote.ok) {
+        setSource('server');
+        setSessions(remote.sessions);
+        return;
+      }
+      if (remote.reason === 'rejected') {
+        forgetResearcherKey();
+        window.location.reload();
+        return;
+      }
+      setSource('device');
+      setSessions(await store.list());
+    });
+  }, [researcherKey]);
   useEffect(() => {
     refresh();
     const onStorage = () => refresh();
@@ -33,9 +38,8 @@ export function ResearcherApp() {
     return () => window.removeEventListener('storage', onStorage);
   }, [refresh]);
 
-  // Recomputed whenever the device-local selection override changes.
-  const readiness = useMemo(() => liveReadiness(), [override]);
-  const candidates = useMemo(() => effectiveCandidates(), [override]);
+  const readiness = useMemo(() => liveReadiness(), []);
+  const candidates = STIMULUS_CANDIDATES;
 
   const liveSessions = sessions.filter((s) => s.mode === 'live');
   const demoSessions = sessions.filter((s) => s.mode === 'demo');
@@ -49,25 +53,18 @@ export function ResearcherApp() {
   const exportJson = () =>
     downloadText(
       `${STUDY.studyId}_sessions_${stamp()}.json`,
-      toJson(exportSet, { studyId: STUDY.studyId, configVersion: STUDY.version, includesDemo: includeDemo, storage: 'browser-localStorage (this device only)' }),
+      toJson(exportSet, {
+        studyId: STUDY.studyId,
+        configVersion: STUDY.version,
+        includesDemo: includeDemo,
+        storage: source === 'server' ? 'study server (data/recordings.csv and data/sessions.csv)' : 'browser-localStorage (this device only)',
+      }),
       'application/json',
     );
 
   const openDemo = async (condition: ConditionId) => {
     await store.setActive('demo', null);
     window.location.hash = `#/demo?condition=${condition}`;
-  };
-
-  const saveSelection = () => {
-    setSelectionOverride(draft);
-    setOverride(draft);
-    setMessage('Selection saved for this device.');
-  };
-  const clearSelection = () => {
-    setSelectionOverride(null);
-    setOverride(null);
-    setDraft(STIMULUS_CANDIDATES.filter((s) => s.enabled).map((s) => s.id));
-    setMessage('Using the selection from src/config/stimuli.ts.');
   };
 
   const newParticipant = async () => {
@@ -79,12 +76,24 @@ export function ResearcherApp() {
     refresh();
   };
 
+  const downloadServerCsv = async (which: 'recordings' | 'sessions') => {
+    const csv = await fetchRemoteCsv(which, researcherKey);
+    if (!csv) {
+      setMessage('The study server did not send the CSV. Check that the server is running.');
+      return;
+    }
+    downloadText(`${STUDY.studyId}_${which}.csv`, csv.charCodeAt(0) === 0xfeff ? csv.slice(1) : csv, 'text/csv;charset=utf-8');
+  };
+
   const deleteData = async (mode: 'demo' | 'live') => {
     const label = mode === 'demo' ? 'demo' : 'LIVE';
-    if (mode === 'live' && window.prompt('Type DELETE to permanently remove all live sessions stored on this device.') !== 'DELETE') return;
-    if (mode === 'demo' && !window.confirm('Delete all demo sessions on this device?')) return;
-    const n = await store.deleteSessions((s) => s.mode === mode);
-    setMessage(`Deleted ${n} ${label} session(s).`);
+    const where = source === 'server' ? 'the study record and this device' : 'this device';
+    if (mode === 'live' && window.prompt(`Type DELETE to permanently remove all live sessions from ${where}.`) !== 'DELETE') return;
+    if (mode === 'demo' && !window.confirm(`Delete all demo sessions from ${where}?`)) return;
+    const local = await store.deleteSessions((s) => s.mode === mode);
+    const remote = source === 'server' ? await deleteRemoteSessions(researcherKey, mode) : null;
+    const n = remote ?? local;
+    setMessage(remote === null && source === 'server' ? 'Deleted the copy on this device. The study server did not confirm the delete.' : `Deleted ${n} ${label} session(s).`);
     refresh();
   };
 
@@ -101,10 +110,16 @@ export function ResearcherApp() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-8">
-        <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-4 text-sm leading-relaxed text-amber-100">
-          <strong>Not access-controlled.</strong> This screen is reachable by anyone who knows the URL on this device. The hidden route is not authentication.
-          Data shown here is only what is stored in <em>this browser</em> on <em>this device</em>; it does not include participants who used other devices.
-          {!storageIsPersistent && ' Browser storage is unavailable here, so nothing will persist.'}
+        <div className="rounded-lg border border-line bg-surface p-4 text-sm leading-relaxed text-muted">
+          {source === 'server' ? (
+            <>
+              Showing the study record. Each save rewrites <code className="text-white">data/recordings.csv</code> (one row per person and song) and{' '}
+              <code className="text-white">data/sessions.csv</code> (one row per person) on the computer running the server.
+            </>
+          ) : (
+            <>The study server is not reachable, so this list is only what is stored in this browser. Start the server and refresh to see every participant.</>
+          )}
+          {!storageIsPersistent && ' Browser storage is unavailable here, so a local copy will not persist.'}
         </div>
 
         {message && (
@@ -134,21 +149,17 @@ export function ResearcherApp() {
 
         <Section
           title="Stimuli"
-          aside={
-            <span className="text-sm text-muted">
-              {override ? 'Device-local selection active' : 'Selection from config file'} · {draft.length}/{STUDY.tracksPerParticipant} selected
-            </span>
-          }
+          aside={<span className="text-sm text-muted">8 clips · two sets of 4</span>}
         >
           <p className="mb-4 text-sm text-muted">
-            Edit audio, tags and titles in <code className="text-white">src/config/stimuli.ts</code>. Select the final {STUDY.tracksPerParticipant} here to test on this
-            device; for deployment, set <code className="text-white">enabled: true</code> on the same IDs in the config file.
+            Edit audio, tags and titles in <code className="text-white">src/config/stimuli.ts</code>. A personal link plays one whole set: metal is S01, S03, S05, S09;
+            non-metal is S02, S04, S06, S10.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-line text-xs text-muted uppercase">
                 <tr>
-                  <th className="py-2 pr-3">Use</th>
+                  <th className="py-2 pr-3">Set</th>
                   <th className="py-2 pr-3">ID / title</th>
                   <th className="py-2 pr-3">Descriptive tags</th>
                   <th className="py-2 pr-3">Audio</th>
@@ -157,33 +168,14 @@ export function ResearcherApp() {
               </thead>
               <tbody className="divide-y divide-line">
                 {candidates.map((s) => (
-                  <StimulusRow
-                    key={s.id}
-                    stimulus={s}
-                    selected={draft.includes(s.id)}
-                    onSelect={(v) => setDraft((d) => (v ? [...d, s.id] : d.filter((x) => x !== s.id)))}
-                    issues={readiness.stimuli.perStimulus[s.id] ?? []}
-                  />
+                  <StimulusRow key={s.id} stimulus={s} issues={readiness.stimuli.perStimulus[s.id] ?? []} />
                 ))}
               </tbody>
             </table>
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Button onClick={saveSelection} disabled={draft.length !== STUDY.tracksPerParticipant}>
-              Use this selection on this device
-            </Button>
-            {override && (
-              <Button variant="secondary" onClick={clearSelection}>
-                Revert to config file
-              </Button>
-            )}
-          </div>
-          <pre className="mt-4 overflow-x-auto rounded-lg bg-black/40 p-3 text-xs text-muted">
-            {`// enabled: true for → ${JSON.stringify(draft)}`}
-          </pre>
         </Section>
 
-        <Section title="Sessions on this device">
+        <Section title={source === 'server' ? 'Sessions in the study record' : 'Sessions on this device'}>
           <div className="grid gap-4 sm:grid-cols-2">
             <CountsTable title="Live" sessions={liveSessions} />
             <CountsTable title="Demo" sessions={demoSessions} />
@@ -191,7 +183,7 @@ export function ResearcherApp() {
           {liveSessions.length > 0 && <RecentSessions sessions={liveSessions} />}
         </Section>
 
-        <AssignmentPlan sessions={liveSessions} enabledIds={candidates.filter((s) => s.enabled).map((s) => s.id)} />
+        <AssignmentPlan sessions={liveSessions} />
 
         <Section title="Export">
           <p className="mb-3 text-sm text-muted">
@@ -211,12 +203,23 @@ export function ResearcherApp() {
             <Button variant="secondary" onClick={exportJson} disabled={!exportSet.length}>
               Full JSON
             </Button>
+            {source === 'server' && (
+              <>
+                <Button variant="secondary" onClick={() => downloadServerCsv('recordings')} disabled={!exportSet.length}>
+                  Server recordings CSV
+                </Button>
+                <Button variant="secondary" onClick={() => downloadServerCsv('sessions')} disabled={!exportSet.length}>
+                  Server sessions CSV
+                </Button>
+              </>
+            )}
           </div>
+          {exportSet.length > 0 && <RecordingsTable sessions={exportSet} />}
         </Section>
 
         <Section title="Demo mode">
           <p className="mb-3 text-sm text-muted">
-            Opens the participant flow with the four enabled clips. Demo sessions are stored separately and left out of live exports unless you include them.
+            Opens a preview of the metal set. A row’s “Try in demo” plays that key’s own set. Demo sessions are stored separately and left out of live exports unless you include them.
           </p>
           <div className="flex flex-wrap gap-3">
             <Button variant="secondary" onClick={() => openDemo('A')}>
@@ -246,21 +249,12 @@ export function ResearcherApp() {
   );
 }
 
-function AssignmentPlan({ sessions, enabledIds }: { sessions: Session[]; enabledIds: string[] }) {
+function AssignmentPlan({ sessions }: { sessions: Session[] }) {
   const [baseUrl, setBaseUrl] = useState(`${window.location.origin}${window.location.pathname}`);
   const [copied, setCopied] = useState(false);
-  const n = STUDY.tracksPerParticipant;
   const active = STUDY.assignment.mode === 'schedule';
-  const label = (order: number[]) => order.map((i) => (enabledIds.length === n ? enabledIds[i] : `#${i + 1}`)).join(' → ');
   const link = (code: string) => `${baseUrl}?code=${code}`;
-
-  const balance = (['A', 'B'] as const).flatMap((c) =>
-    (['preOrder', 'listenOrder'] as const).map((phase) => positionCounts(SCHEDULE, phase, c, n).flat()),
-  );
-  const all = balance.flat();
-  const min = Math.min(...all);
-  const max = Math.max(...all);
-  const perCondition = SCHEDULE.filter((s) => s.condition === 'A').length;
+  const perGroup = SCHEDULE.filter((s) => s.group === 1).length;
 
   const status = (code: string) => {
     const matches = sessions.filter((s) => s.assignment?.code === code);
@@ -272,17 +266,19 @@ function AssignmentPlan({ sessions, enabledIds }: { sessions: Session[]; enabled
 
   const exportPlan = () => {
     const rows = SCHEDULE.map((s) => ({
-      slot: s.slot,
-      pair: s.pair,
+      issue_order: s.slot,
+      block: s.wave,
+      recording_pool: recordingPoolLabel(s.recordingGroup),
+      tag_condition: tagConditionLabel(s.condition),
+      sequence_id: s.sequenceId,
       code: s.code,
-      condition: s.condition,
-      condition_label: STUDY.conditions[s.condition].label,
       link: link(s.code),
-      pre_order: label(s.preOrder),
-      listen_order: label(s.listenOrder),
+      first_impressions_order: songsInOrder(s, 'preOrder').join(' '),
+      listening_order: songsInOrder(s, 'listenOrder').join(' '),
+      balanced_stop: s.slot === 16 || s.slot === 32 || s.slot === 48 ? 'yes' : '',
       status_on_this_device: status(s.code).text,
     }));
-    downloadText(`${STUDY.studyId}_assignment-plan_seed${STUDY.assignment.seed}.csv`, toCsv(rows, Object.keys(rows[0])), 'text/csv;charset=utf-8');
+    downloadText(`${STUDY.studyId}_assignment-keys_seed${STUDY.assignment.seed}.csv`, toCsv(rows, Object.keys(rows[0])), 'text/csv;charset=utf-8');
   };
 
   const copyLinks = async () => {
@@ -301,20 +297,13 @@ function AssignmentPlan({ sessions, enabledIds }: { sessions: Session[]; enabled
       title="Assignment plan"
       aside={
         <span className={cx('text-sm', active ? 'text-accent' : 'text-muted')}>
-          {active ? 'Active — participants need a personal link' : 'Inactive — assignment.mode is "random"'}
+          {active ? 'Active — participants type a code to begin' : 'Inactive — assignment.mode is "random"'}
         </span>
       }
     >
       <p className="text-sm leading-relaxed text-muted">
-        {SCHEDULE.length} participants ({perCondition} per condition), seed {STUDY.assignment.seed}. Slots come in pairs with identical track orders, one per condition.
-        Across the plan, each track sits in each position{' '}
-        {min === max ? <strong className="text-white">exactly {min}× per condition</strong> : <strong className="text-white">{min}–{max}× per condition</strong>} in both
-        phases. Issue links in slot order: if recruitment stops early, conditions stay matched pair by pair, but positions are only fully balanced once every pair is
-        complete. Reissue an abandoned slot's link to the next participant. Do not share this plan with participants.
+        {SCHEDULE.length} personal keys, {perGroup} in each group, seed {STUDY.assignment.seed}. Each block of 16 is one full set of the four groups and four song sequences. Hand the codes out in issue order: inside a block that order is mixed, so the next person is not simply the next group. Each person types the code on the opening screen. Listening order is the reverse of the first-impressions order, which counterbalances sequence. Stopping after key 16, 32, or 48 leaves 4, 8, or 12 people in each group. Reissue an unused key to the next person. Keep this plan on the researcher screen.
       </p>
-      {enabledIds.length !== n && (
-        <p className="mt-2 text-sm text-muted">Orders are shown as positions in the enabled stimulus list (#1–#{n}) until {n} stimuli are enabled.</p>
-      )}
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <label className="min-w-64 flex-1 text-sm">
@@ -337,13 +326,15 @@ function AssignmentPlan({ sessions, enabledIds }: { sessions: Session[]; enabled
         <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="sticky top-0 bg-surface text-xs text-muted uppercase">
             <tr>
-              <th className="px-3 py-2">Slot</th>
-              <th className="px-3 py-2">Pair</th>
+              <th className="px-3 py-2">#</th>
+              <th className="px-3 py-2">Block</th>
+              <th className="px-3 py-2">Pool</th>
+              <th className="px-3 py-2">Tags</th>
+              <th className="px-3 py-2">Seq.</th>
               <th className="px-3 py-2">Code</th>
-              <th className="px-3 py-2">Cond.</th>
-              <th className="px-3 py-2">First impressions order</th>
-              <th className="px-3 py-2">Listening order</th>
-              <th className="px-3 py-2">Status (this device)</th>
+              <th className="px-3 py-2">First impressions</th>
+              <th className="px-3 py-2">Listening</th>
+              <th className="px-3 py-2">Status</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -353,11 +344,13 @@ function AssignmentPlan({ sessions, enabledIds }: { sessions: Session[]; enabled
               return (
                 <tr key={s.slot}>
                   <td className="px-3 py-1.5 tabular-nums">{s.slot}</td>
-                  <td className="px-3 py-1.5 text-muted tabular-nums">{s.pair}</td>
+                  <td className="px-3 py-1.5 text-muted tabular-nums">{s.wave}</td>
+                  <td className="px-3 py-1.5 text-xs">{recordingPoolLabel(s.recordingGroup)}</td>
+                  <td className="px-3 py-1.5 text-xs">{tagConditionLabel(s.condition)}</td>
+                  <td className="px-3 py-1.5 tabular-nums">{s.sequenceId}</td>
                   <td className="px-3 py-1.5 font-mono text-xs">{s.code}</td>
-                  <td className="px-3 py-1.5">{s.condition}</td>
-                  <td className="px-3 py-1.5 font-mono text-xs text-muted">{label(s.preOrder)}</td>
-                  <td className="px-3 py-1.5 font-mono text-xs text-muted">{label(s.listenOrder)}</td>
+                  <td className="px-3 py-1.5 font-mono text-xs text-muted">{songsInOrder(s, 'preOrder').join(' ')}</td>
+                  <td className="px-3 py-1.5 font-mono text-xs text-muted">{songsInOrder(s, 'listenOrder').join(' ')}</td>
                   <td className={cx('px-3 py-1.5 text-xs', st.className)}>{st.text}</td>
                   <td className="px-3 py-1.5 text-right">
                     <button className="text-xs text-accent hover:underline" onClick={() => tryInDemo(s.code)}>
@@ -374,6 +367,40 @@ function AssignmentPlan({ sessions, enabledIds }: { sessions: Session[]; enabled
   );
 }
 
+function RecordingsTable({ sessions }: { sessions: Session[] }) {
+  const rows = ratingsRows(sessions);
+  return (
+    <div className="mt-5 max-h-96 overflow-auto rounded-lg border border-line">
+      <table className="w-full min-w-[760px] text-left text-sm">
+        <thead className="sticky top-0 bg-surface text-xs text-muted uppercase">
+          <tr>
+            <th className="px-3 py-2">Code</th>
+            <th className="px-3 py-2">Status</th>
+            <th className="px-3 py-2">Song</th>
+            <th className="px-3 py-2">Tags shown</th>
+            <th className="px-3 py-2">Willing</th>
+            <th className="px-3 py-2">Liking</th>
+            <th className="px-3 py-2">Heard it</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {rows.map((row) => (
+            <tr key={`${row.session_id}-${row.stimulus_id}`}>
+              <td className="px-3 py-1.5 font-mono text-xs">{row.assignment_code || '—'}</td>
+              <td className="px-3 py-1.5 text-xs text-muted">{row.session_status}</td>
+              <td className="px-3 py-1.5 font-mono text-xs">{row.stimulus_id}</td>
+              <td className="px-3 py-1.5 text-xs text-muted">{row.displayed_tags}</td>
+              <td className="px-3 py-1.5 tabular-nums">{row.willingness ?? '—'}</td>
+              <td className="px-3 py-1.5 tabular-nums">{row.liking ?? '—'}</td>
+              <td className="px-3 py-1.5 text-xs">{row.recognition ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-xl bg-surface p-5 sm:p-6">
@@ -386,7 +413,7 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
   );
 }
 
-function StimulusRow({ stimulus: s, selected, onSelect, issues }: { stimulus: StimulusConfig; selected: boolean; onSelect: (v: boolean) => void; issues: string[] }) {
+function StimulusRow({ stimulus: s, issues }: { stimulus: StimulusConfig; issues: string[] }) {
   const [probe, setProbe] = useState<string | null>(null);
   const src = resolveAssetUrl(s.audioUrl);
 
@@ -410,9 +437,7 @@ function StimulusRow({ stimulus: s, selected, onSelect, issues }: { stimulus: St
 
   return (
     <tr className="align-top">
-      <td className="py-3 pr-3">
-        <input type="checkbox" className="size-4 accent-[#2fbf68]" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${s.id}`} />
-      </td>
+      <td className="py-3 pr-3 text-xs text-muted">{s.recordingGroup === 'nonmetal' ? 'non-metal' : s.recordingGroup === 'metal' ? 'metal' : '—'}</td>
       <td className="py-3 pr-3">
         <div className="font-mono text-xs text-muted">{s.id}</div>
         <div className="font-semibold">{s.displayTitle || <em className="text-danger">no title</em>}</div>

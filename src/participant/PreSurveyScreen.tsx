@@ -23,7 +23,7 @@ export function PreSurveyScreen({ session, update }: { session: Session; update:
               Track {session.preIndex + 1} {STUDY.common.of} {session.preOrder.length}
             </p>
             <h1 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-5xl">{stim.displayTitle}</h1>
-            <div className="mt-4">
+            <div className="mt-5">
               <TagChips tags={stim.displayedTags} />
             </div>
           </div>

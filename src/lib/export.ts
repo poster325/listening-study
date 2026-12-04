@@ -18,6 +18,8 @@ export const RATINGS_COLUMNS = [
   'slot',
   'pair',
   'assignment_code',
+  'group',
+  'recording_group',
   'session_status',
   'phase_reached',
   'session_created_at',
@@ -64,7 +66,14 @@ export const RATINGS_COLUMNS = [
 function assignmentCells(s: Session): Row {
   // Sessions saved before assignment plans existed have no `assignment` field.
   const a = s.assignment as Session['assignment'] | undefined;
-  return { assignment_method: a?.method ?? 'random', slot: a?.slot, pair: a?.pair, assignment_code: a?.code };
+  return {
+    assignment_method: a?.method ?? 'random',
+    slot: a?.slot,
+    pair: a?.pair,
+    assignment_code: a?.code,
+    group: a?.group ?? null,
+    recording_group: a?.recordingGroup ?? null,
+  };
 }
 
 /** One row per session × stimulus. Incomplete sessions are included with empty cells. */
@@ -147,6 +156,8 @@ export function sessionColumns(items: readonly QuestionnaireItem[]): string[] {
     'slot',
     'pair',
     'assignment_code',
+    'group',
+    'recording_group',
     'session_status',
     'phase_reached',
     'session_created_at',

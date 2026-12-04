@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { STUDY } from '../config/study';
 import { ratingsRows } from './export';
 import { seededRng } from './random';
-import { buildSchedule, findSlot, permutations, positionCounts } from './schedule';
+import { RECORDING_SETS, buildGroupSchedule, buildSchedule, findSlot, permutations, positionCounts, songsInOrder } from './schedule';
+import { stimuliForRecordingGroup } from './runtime';
 import { createSession } from './session';
 import type { StimulusConfig } from './types';
 
@@ -53,6 +54,95 @@ describe('assignment plan (48 participants)', () => {
     const s = plan[17];
     expect(findSlot(plan, ` ${s.code.toLowerCase()} `)).toBe(s);
     expect(findSlot(plan, 'NOPE00')).toBeNull();
+  });
+});
+
+describe('grouped keys (three blocks of 16)', () => {
+  const keys = buildGroupSchedule({ seed: 20261202 });
+  const consecutive = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4];
+
+  it('shuffles the 16 slots inside each block instead of recruiting one group at a time', () => {
+    expect(keys).toHaveLength(48);
+    for (const wave of [1, 2, 3]) {
+      const block = keys.filter((s) => s.wave === wave);
+      expect(block).toHaveLength(16);
+      expect(block.map((s) => s.group)).not.toEqual(consecutive);
+      for (const group of [1, 2, 3, 4] as const) {
+        const rows = block.filter((s) => s.group === group);
+        expect(rows).toHaveLength(4);
+        expect(rows.map((s) => s.sequenceId).sort()).toEqual([1, 2, 3, 4]);
+      }
+    }
+  });
+
+  it('keeps 4, 8 and 12 people per group at the balanced stops, with each sequence repeated', () => {
+    for (const stop of [16, 32, 48]) {
+      const issued = keys.slice(0, stop);
+      for (const group of [1, 2, 3, 4] as const) {
+        const rows = issued.filter((s) => s.group === group);
+        expect(rows).toHaveLength(stop / 4);
+        for (const phase of ['preOrder', 'listenOrder'] as const) {
+          const counts = Array.from({ length: 4 }, () => Array(4).fill(0));
+          for (const row of rows) row[phase].forEach((song, pos) => counts[song][pos]++);
+          expect(counts.flat().every((n) => n === stop / 16)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('counterbalances listening order as the reverse, and each song precedes each other song once', () => {
+    const expected = new Set<string>();
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) expected.add(`${a}>${b}`);
+    for (const group of [1, 2, 3, 4] as const) {
+      const rows = keys.filter((s) => s.group === group && s.wave === 1);
+      const seen = new Set<string>();
+      for (const row of rows) {
+        expect(row.listenOrder).toEqual([...row.preOrder].reverse());
+        for (let i = 0; i < row.preOrder.length - 1; i++) seen.add(`${row.preOrder[i]}>${row.preOrder[i + 1]}`);
+      }
+      expect(seen).toEqual(expected);
+      const listenPairs = new Set<string>();
+      for (const row of rows) {
+        for (let i = 0; i < row.listenOrder.length - 1; i++) listenPairs.add(`${row.listenOrder[i]}>${row.listenOrder[i + 1]}`);
+      }
+      expect(listenPairs).toEqual(expected);
+    }
+    expect(new Set(keys.map((s) => s.code)).size).toBe(48);
+    expect(buildGroupSchedule({ seed: 20261202 }).map((s) => s.code)).toEqual(keys.map((s) => s.code));
+  });
+
+  it('plays the recording set named on the key, in square order', () => {
+    for (const group of ['metal', 'nonmetal'] as const) {
+      expect(stimuliForRecordingGroup(group).map((s) => s.id)).toEqual([...RECORDING_SETS[group]]);
+    }
+    const metal = stimuliForRecordingGroup('metal');
+    const nonmetal = stimuliForRecordingGroup('nonmetal');
+    const metalKey = keys.find((s) => s.group === 1)!;
+    const nonmetalKey = keys.find((s) => s.group === 3)!;
+    const sessionFor = (slot: (typeof keys)[number], stimuli: typeof metal) =>
+      createSession({
+        sessionId: slot.code,
+        mode: 'live',
+        studyId: 't',
+        configVersion: '1',
+        configHash: 'h',
+        stimuli,
+        conditions: STUDY.conditions,
+        extraTagPosition: 'last',
+        rng: seededRng(1),
+        now: 0,
+        assignment: { method: 'schedule', ...slot, seed: 20261202 },
+      });
+    const a = sessionFor(metalKey, metal);
+    const b = sessionFor(nonmetalKey, nonmetal);
+    expect(a.condition).toBe('A');
+    expect(b.condition).toBe('A');
+    expect(a.stimuli.map((s) => s.stimulusId)).toEqual(['S01', 'S03', 'S05', 'S09']);
+    expect(b.stimuli.map((s) => s.stimulusId)).toEqual(['S02', 'S04', 'S06', 'S10']);
+    expect(a.preOrder).toEqual(songsInOrder(metalKey, 'preOrder'));
+    expect(b.listenOrder).toEqual(songsInOrder(nonmetalKey, 'listenOrder'));
+    expect(a.stimuli[0].displayedTags).toContain('Metal');
+    expect(sessionFor(keys.find((s) => s.group === 2)!, metal).stimuli[0].displayedTags).not.toContain('Metal');
   });
 });
 

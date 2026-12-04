@@ -19,7 +19,7 @@ function scale7(low: string, high: string): ScaleOption[] {
 
 export const STUDY = {
   studyId: 'metal-label-willingness',
-  version: '0.3.0-draft',
+  version: '0.4.0-draft',
 
   /** Accepted clip set copied into public/audio. Recorded with each live session. */
   stimulusSetVersion: 'accepted_stimuli_v2_2026-12-04',
@@ -40,11 +40,12 @@ export const STUDY = {
 
   /**
    * How live participants are assigned.
-   * - 'schedule': each participant needs a personal link (?code=…) from the
-   *   assignment plan on the researcher screen. 2 × `pairs` participants, exactly
-   *   balanced across conditions and track orders. Changing `seed` or `pairs`
-   *   reissues every code, so fix them before sending links.
-   * - 'random': anyone with the plain URL can start; simple 50/50 assignment.
+   * - 'schedule': the study opens on a code screen. 48 codes, in three
+   *   blocks of 16. Inside a block the hand-out order is shuffled across
+   *   the four groups. A URL with ?code= still skips the screen.
+   *   Changing `seed` reissues every code, so fix it before handing codes out.
+   * - 'random': anyone with the plain URL can start; simple 50/50 tag assignment
+   *   and no recording-set control.
    */
   assignment: {
     mode: 'schedule' as 'schedule' | 'random',
@@ -87,7 +88,7 @@ export const STUDY = {
     consentText: [
       'Taking part is voluntary. You can stop at any time by closing this page.',
       'No names or email addresses are collected. Your responses are stored under a random session code.',
-      'This study is run by the research team that gave you this link. Contact them if you have a question.',
+      'This study is run by the research team that gave you this code. Contact them if you have a question.',
       'Your responses stay in this browser under your session code. They are not uploaded to a server. The research team can export them from this browser.',
     ],
     ageConfirmation: 'I am 18 years of age or older.',
@@ -325,12 +326,18 @@ export const STUDY = {
   },
 
   access: {
-    needsLinkHeading: 'Please use your personal link',
-    needsLinkBody: 'Open this study using the link you were given by the research team.',
-    invalidLinkHeading: 'This link is not recognised',
-    invalidLinkBody: 'Please check that you copied the whole link, or contact the research team.',
-    usedLinkHeading: 'This link has already been used',
-    usedLinkBody: 'Each link can only be used once. If you think this is a mistake, please contact the research team.',
+    codeHeading: 'Enter your code',
+    codeBody: 'Type the code you were given, then continue.',
+    codeLabel: 'Code',
+    codeButton: 'Continue',
+    codeInvalid: 'That code is not recognised. Check it and try again.',
+    codeUsed: 'That code has already been used on this device. Contact the research team if this is a mistake.',
+    needsLinkHeading: 'Enter your code',
+    needsLinkBody: 'Type the code you were given, then continue.',
+    invalidLinkHeading: 'That code is not recognised',
+    invalidLinkBody: 'Check it and try again, or contact the research team.',
+    usedLinkHeading: 'That code has already been used',
+    usedLinkBody: 'Each code can only be used once on this device. Contact the research team if this is a mistake.',
   },
 
   common: {

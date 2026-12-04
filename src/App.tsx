@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ParticipantApp } from './participant/ParticipantApp';
 import { ResearcherApp } from './researcher/ResearcherApp';
+import { ResearcherGate } from './researcher/ResearcherGate';
+import { rememberResearcherKey, rememberedResearcherKey } from './lib/api';
 import type { ConditionId } from './lib/types';
 
 function parseHash() {
@@ -10,13 +12,17 @@ function parseHash() {
 
 export function App() {
   const [route, setRoute] = useState(parseHash);
+  const [researcherKey, setResearcherKey] = useState<string | null>(() => rememberedResearcherKey());
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  if (route.path === '/researcher') return <ResearcherApp />;
+  if (route.path === '/researcher') {
+    if (!researcherKey) return <ResearcherGate onUnlock={(key) => { rememberResearcherKey(key); setResearcherKey(key); }} />;
+    return <ResearcherApp researcherKey={researcherKey} />;
+  }
   if (route.path === '/demo') {
     const c = route.params.get('condition');
     const forced: ConditionId | undefined = c === 'A' || c === 'B' ? c : undefined;

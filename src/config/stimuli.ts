@@ -5,11 +5,9 @@
  * excluded, and the S07/S08 gap is intentional. Audio files live in
  * public/audio and are the exact exported MP3s.
  *
- * Each participant still hears four excerpts. The enabled four are one clip
- * from each accepted pair, alternating true recording group, so the existing
- * assignment plan is unchanged. The other four stay in this list with their
- * audio so they can be swapped on the researcher screen; keep exactly four
- * enabled.
+ * Each participant still hears four excerpts. The personal link chooses the
+ * whole metal set (S01, S03, S05, S09) or the whole non-metal set
+ * (S02, S04, S06, S10). All eight stay enabled.
  *
  * Participant screens show only displayTitle, the descriptive tags, and
  * (in condition A) the added tag "Metal". Pair, recording group, and source
@@ -25,6 +23,7 @@ export const STIMULUS_CANDIDATES: StimulusConfig[] = [
     artworkUrl: 'artwork/S01.jpg',
     descriptiveTags: ['Energetic', 'Epic'],
     enabled: true,
+    recordingGroup: 'metal',
     notes: 'Pair P01. Recording group: metal. Source: Electric Sunrise - Plini. 42.37 s.',
   },
   {
@@ -33,7 +32,8 @@ export const STIMULUS_CANDIDATES: StimulusConfig[] = [
     audioUrl: 'audio/S02.mp3',
     artworkUrl: 'artwork/S02.jpg',
     descriptiveTags: ['Energetic', 'Epic'],
-    enabled: false,
+    enabled: true,
+    recordingGroup: 'nonmetal',
     notes: 'Pair P01. Recording group: non-metal. Source: Dark Model - Hope Is Never Gone. 44.54 s.',
   },
   {
@@ -42,7 +42,8 @@ export const STIMULUS_CANDIDATES: StimulusConfig[] = [
     audioUrl: 'audio/S03.mp3',
     artworkUrl: 'artwork/S03.jpg',
     descriptiveTags: ['Energetic', 'Melodic'],
-    enabled: false,
+    enabled: true,
+    recordingGroup: 'metal',
     notes: 'Pair P02. Recording group: metal. Source: Physical Education - Animals As Leaders. 43.04 s.',
   },
   {
@@ -52,6 +53,7 @@ export const STIMULUS_CANDIDATES: StimulusConfig[] = [
     artworkUrl: 'artwork/S04.jpg',
     descriptiveTags: ['Energetic', 'Melodic'],
     enabled: true,
+    recordingGroup: 'nonmetal',
     notes: 'Pair P02. Recording group: non-metal. Source: Dark Model - Danse Macabre (No Choir Mix). 44.80 s.',
   },
   {
@@ -61,6 +63,7 @@ export const STIMULUS_CANDIDATES: StimulusConfig[] = [
     artworkUrl: 'artwork/S05.jpg',
     descriptiveTags: ['Dark', 'Energetic'],
     enabled: true,
+    recordingGroup: 'metal',
     notes: 'Pair P03. Recording group: metal. Source: O.D. 42.06 s.',
   },
   {
@@ -69,7 +72,8 @@ export const STIMULUS_CANDIDATES: StimulusConfig[] = [
     audioUrl: 'audio/S06.mp3',
     artworkUrl: 'artwork/S06.jpg',
     descriptiveTags: ['Dark', 'Energetic'],
-    enabled: false,
+    enabled: true,
+    recordingGroup: 'nonmetal',
     notes: 'Pair P03. Recording group: non-metal. Source: Noisia - Collider. 46.45 s.',
   },
   {
@@ -78,7 +82,8 @@ export const STIMULUS_CANDIDATES: StimulusConfig[] = [
     audioUrl: 'audio/S09.mp3',
     artworkUrl: 'artwork/S09.jpg',
     descriptiveTags: ['Dark', 'Energetic'],
-    enabled: false,
+    enabled: true,
+    recordingGroup: 'metal',
     notes: 'Pair P05. Recording group: metal. Source: Sea of Suns - The Helix Nebula. 49.46 s.',
   },
   {
@@ -88,6 +93,7 @@ export const STIMULUS_CANDIDATES: StimulusConfig[] = [
     artworkUrl: 'artwork/S10.jpg',
     descriptiveTags: ['Dark', 'Energetic'],
     enabled: true,
+    recordingGroup: 'nonmetal',
     notes: 'Pair P05. Recording group: non-metal. Source: Ill Effects - Traumatic. 45.03 s.',
   },
 ];

@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { STUDY } from '../config/study';
 import { Shell } from '../components/Shell';
 import { Button, Card, Spinner } from '../components/ui';
+import { uploadSession } from '../lib/api';
 import { shuffleSpecs } from '../lib/questionnaire';
 import { cryptoRng, newSessionId } from '../lib/random';
-import { SCHEDULE, configHash, isStaleDemoSession, liveReadiness, stimuliForMode, store, validateMode } from '../lib/runtime';
+import { SCHEDULE, configHash, isStaleDemoSession, liveReadiness, stimuliForMode, stimuliForRecordingGroup, store, validateMode } from '../lib/runtime';
 import { findSlot, normalizeCode } from '../lib/schedule';
 import { createSession, markResumed, type AssignmentInput } from '../lib/session';
 import { DuplicateSubmissionError } from '../lib/storage';
 import type { ConditionId, Session, SessionMode } from '../lib/types';
+import { CodeScreen } from './CodeScreen';
 import { IntroScreen } from './IntroScreen';
 import { PlaybackCheckScreen } from './PlaybackCheckScreen';
 import { PreSurveyScreen } from './PreSurveyScreen';
@@ -33,6 +35,8 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
       .then(async () => {
         if (next.status === 'completed') await store.submit(next);
         else await store.save(next);
+        const uploaded = await uploadSession(next);
+        if (uploaded === 'failed') console.warn('Study server did not store this session.');
         setSaveError(null);
       })
       .catch((err) => {
@@ -42,15 +46,18 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
       });
   }, []);
 
+  const [enteredCode, setEnteredCode] = useState<string | null>(null);
   const requiresCode = mode === 'live' && STUDY.assignment.mode === 'schedule';
-  const slot = code ? findSlot(SCHEDULE, code) : null;
+  const activeCode = enteredCode ?? code ?? null;
+  const slot = activeCode ? findSlot(SCHEDULE, activeCode) : null;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       let s = await store.loadActive(mode);
-      // A new personal link on a device whose previous participant has finished starts afresh.
-      if (s?.status === 'completed' && code && s.assignment?.code !== normalizeCode(code)) {
+      // A finished live session steps aside so the next person can type a code.
+      // A different code on a finished demo session does the same.
+      if (s?.status === 'completed' && (requiresCode || (activeCode && s.assignment?.code !== normalizeCode(activeCode)))) {
         await store.setActive(mode, null);
         s = null;
       }
@@ -63,7 +70,7 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
       if (!s) {
         const ready = mode === 'live' ? liveReadiness().ok : validateMode('demo').ok;
         if (!ready) nextGate = 'unavailable';
-        else if (code && !slot) nextGate = 'invalid-link';
+        else if (activeCode && !slot) nextGate = 'invalid-link';
         else if (requiresCode && !slot) nextGate = 'needs-link';
         else if (slot && (await store.list()).some((x) => x.mode === mode && x.assignment?.code === slot.code)) nextGate = 'used-link';
       }
@@ -78,7 +85,7 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
     return () => {
       cancelled = true;
     };
-  }, [mode, code, slot, requiresCode, persist]);
+  }, [mode, activeCode, slot, requiresCode, persist]);
 
   const update: Updater = useCallback(
     (fn) => {
@@ -114,7 +121,7 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
       studyId: STUDY.studyId,
       configVersion: STUDY.version,
       configHash: configHash(mode),
-      stimuli: stimuliForMode(mode).filter((x) => x.enabled),
+      stimuli: slot?.recordingGroup ? stimuliForRecordingGroup(slot.recordingGroup) : stimuliForMode(mode).filter((x) => x.enabled),
       conditions: STUDY.conditions,
       extraTagPosition: STUDY.extraTagPosition,
       rng: cryptoRng,
@@ -165,6 +172,24 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
       'invalid-link': [STUDY.access.invalidLinkHeading, STUDY.access.invalidLinkBody],
       'used-link': [STUDY.access.usedLinkHeading, STUDY.access.usedLinkBody],
     };
+    if (mode === 'live' && (gate === 'needs-link' || gate === 'invalid-link' || gate === 'used-link')) {
+      const codeError = gate === 'invalid-link' ? STUDY.access.codeInvalid : gate === 'used-link' ? STUDY.access.codeUsed : null;
+      return (
+        <Shell phase={null} banner={banner}>
+          <CodeScreen
+            initialCode={activeCode ?? ''}
+            error={codeError}
+            rejectedCode={gate === 'needs-link' ? null : activeCode}
+            onSubmit={(next) => {
+              const url = new URL(window.location.href);
+              url.searchParams.set('code', next);
+              window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+              setEnteredCode(next);
+            }}
+          />
+        </Shell>
+      );
+    }
     if (gate !== 'ok') {
       const [heading, body] = messages[gate];
       return (
@@ -221,7 +246,7 @@ function DemoBanner({ session }: { session: Session | null }) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-amber-400 px-4 py-2 text-center text-[13px] font-semibold text-black">
       <span>
-        DEMO MODE — same clips as the live study. Responses are marked as demo and kept separate.
+        DEMO MODE — responses are marked as demo and kept separate.
         {session && ` Condition ${session.condition} (${session.conditionLabel})${session.assignment?.slot ? `, slot ${session.assignment.slot}` : ''}.`}
       </span>
       <Button variant="ghost" className="min-h-7 rounded-full bg-black/10 px-3 py-0 text-[12px] !text-black hover:bg-black/20" onClick={restart}>

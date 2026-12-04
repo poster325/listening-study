@@ -13,6 +13,8 @@ export interface StimulusConfig {
   artworkUrl: string;
   descriptiveTags: string[];
   enabled: boolean;
+  /** Which real recording set this clip belongs to. The personal link chooses the set. */
+  recordingGroup?: 'metal' | 'nonmetal';
   /** Researcher-only notes; never shown to participants. */
   notes?: string;
 }
@@ -144,9 +146,13 @@ export interface ListeningResponse {
 export interface SessionAssignment {
   method: 'schedule' | 'random' | 'demo-forced';
   slot: number | null;
+  /** Balanced wave (1–3). A wave is 16 keys: four in each group. */
   pair: number | null;
   code: string | null;
   seed: number | null;
+  /** 1 metal+tag, 2 metal recordings only, 3 non-metal+tag, 4 non-metal only. */
+  group?: 1 | 2 | 3 | 4 | null;
+  recordingGroup?: 'metal' | 'nonmetal' | null;
 }
 
 export interface Session {

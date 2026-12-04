@@ -14,12 +14,13 @@ function valid(n: number): StimulusConfig {
 }
 
 describe('stimulus validation', () => {
-  it('accepts the eight accepted clips with four enabled', () => {
+  it('accepts the eight accepted clips, all enabled', () => {
     expect(STIMULUS_CANDIDATES.map((s) => s.id)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S09', 'S10']);
-    expect(STIMULUS_CANDIDATES.filter((s) => s.enabled).map((s) => s.id)).toEqual(['S01', 'S04', 'S05', 'S10']);
-    const v = validateStimuli(STIMULUS_CANDIDATES, { ...opts, descriptiveTagCount: STUDY.descriptiveTagCount });
+    expect(STIMULUS_CANDIDATES.filter((s) => s.recordingGroup === 'metal').map((s) => s.id)).toEqual(['S01', 'S03', 'S05', 'S09']);
+    expect(STIMULUS_CANDIDATES.filter((s) => s.recordingGroup === 'nonmetal').map((s) => s.id)).toEqual(['S02', 'S04', 'S06', 'S10']);
+    const v = validateStimuli(STIMULUS_CANDIDATES, { ...opts, required: 8, descriptiveTagCount: STUDY.descriptiveTagCount });
     expect(v.ok).toBe(true);
-    expect(v.enabled).toHaveLength(4);
+    expect(v.enabled).toHaveLength(8);
     for (const s of STIMULUS_CANDIDATES) {
       expect(s.audioUrl).toBe(`audio/${s.id}.mp3`);
       expect(s.descriptiveTags).toHaveLength(2);
@@ -50,8 +51,8 @@ describe('stimulus validation', () => {
     expect(validateStimuli([1, 2, 3, 4, 5].map(valid), opts).ok).toBe(false);
   });
 
-  it('uses the four enabled clips for demo playback', () => {
-    expect(DEMO_STIMULI.map((s) => s.id)).toEqual(['S01', 'S04', 'S05', 'S10']);
+  it('uses the metal set for demo playback', () => {
+    expect(DEMO_STIMULI.map((s) => s.id)).toEqual(['S01', 'S03', 'S05', 'S09']);
     expect(DEMO_STIMULI.every((s) => s.audioUrl.endsWith('.mp3'))).toBe(true);
     expect(validateStimuli(DEMO_STIMULI, { ...opts, descriptiveTagCount: 2 }).ok).toBe(true);
     expect(validateStimuli(DEMO_STIMULI, { ...opts, allowGenerated: true, descriptiveTagCount: 2 }).ok).toBe(true);

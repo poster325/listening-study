@@ -56,6 +56,8 @@ export type AssignmentInput =
       /** Indices into `stimuli`. */
       preOrder: number[];
       listenOrder: number[];
+      group?: 1 | 2 | 3 | 4;
+      recordingGroup?: 'metal' | 'nonmetal';
     };
 
 function isPermutation(order: readonly number[], n: number) {
@@ -101,7 +103,15 @@ export function createSession(input: CreateSessionInput): Session {
     schema: 1,
     assignment:
       a?.method === 'schedule'
-        ? { method: 'schedule', slot: a.slot, pair: a.pair, code: a.code, seed: a.seed }
+        ? {
+            method: 'schedule',
+            slot: a.slot,
+            pair: a.pair,
+            code: a.code,
+            seed: a.seed,
+            group: a.group ?? null,
+            recordingGroup: a.recordingGroup ?? null,
+          }
         : { method: a?.method ?? 'random', slot: null, pair: null, code: null, seed: null },
     sessionId: input.sessionId,
     mode: input.mode,

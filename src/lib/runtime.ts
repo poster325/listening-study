@@ -2,7 +2,7 @@ import { STUDY } from '../config/study';
 import { STIMULUS_CANDIDATES } from '../config/stimuli';
 import { DEMO_STIMULI } from '../config/demo';
 import { fnv1a } from './hash';
-import { buildSchedule } from './schedule';
+import { buildGroupSchedule, type RecordingGroupId } from './schedule';
 import { LocalStorageStore, MemoryStorage, type SessionStore } from './storage';
 import type { SessionMode, StimulusConfig } from './types';
 import { findPlaceholders, validateStimuli, type StimulusValidation } from './validation';
@@ -24,11 +24,7 @@ export const storageIsPersistent = typeof window !== 'undefined' && storage === 
 /** Swap this for a server-backed SessionStore to collect data across devices. */
 export const store: SessionStore = new LocalStorageStore(storage);
 
-export const SCHEDULE = buildSchedule({
-  pairs: STUDY.assignment.pairs,
-  trackCount: STUDY.tracksPerParticipant,
-  seed: STUDY.assignment.seed,
-});
+export const SCHEDULE = buildGroupSchedule({ seed: STUDY.assignment.seed });
 
 const SELECTION_KEY = 'mps:v1:selection-override';
 
@@ -54,7 +50,12 @@ export function effectiveCandidates(): StimulusConfig[] {
 }
 
 export function stimuliForMode(mode: SessionMode): StimulusConfig[] {
-  return mode === 'demo' ? DEMO_STIMULI : effectiveCandidates();
+  return mode === 'demo' ? DEMO_STIMULI : STIMULUS_CANDIDATES;
+}
+
+/** The four songs a personal link plays, in the order the Latin square indexes. */
+export function stimuliForRecordingGroup(group: RecordingGroupId): StimulusConfig[] {
+  return STIMULUS_CANDIDATES.filter((s) => s.recordingGroup === group);
 }
 
 const conditionTags = Object.values(STUDY.conditions)
@@ -62,8 +63,9 @@ const conditionTags = Object.values(STUDY.conditions)
   .filter((t): t is string => !!t);
 
 export function validateMode(mode: SessionMode): StimulusValidation {
-  return validateStimuli(stimuliForMode(mode), {
-    required: STUDY.tracksPerParticipant,
+  const stimuli = stimuliForMode(mode);
+  return validateStimuli(stimuli, {
+    required: mode === 'demo' ? STUDY.tracksPerParticipant : stimuli.length,
     conditionTags,
     allowGenerated: mode === 'demo',
     descriptiveTagCount: STUDY.descriptiveTagCount,
@@ -85,8 +87,8 @@ export function liveReadiness(): Readiness {
 }
 
 export function configHash(mode: SessionMode): string {
-  const enabled = stimuliForMode(mode).filter((s) => s.enabled);
-  return fnv1a(JSON.stringify({ STUDY, enabled }));
+  const stimuli = stimuliForMode(mode);
+  return fnv1a(JSON.stringify({ STUDY, stimuli }));
 }
 
 /** A demo session saved before the accepted clips replaced the placeholder tones. */
