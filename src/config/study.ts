@@ -313,7 +313,7 @@ export const STUDY = {
     referenceLabel: 'Your session code',
     /** Editable debrief shown only after submission. */
     debrief: [
-      'This study looks at whether a genre label shown next to unfamiliar music changes how willing people are to listen to it. Some participants saw the tag “Metal” alongside the other tags; others did not. The music was the same for everyone.',
+      'This study looks at whether a genre label shown next to unfamiliar music changes how willing people are to listen to it. Some participants saw the tag “Metal” alongside the other tags; others did not. Each person heard either four metal recordings or four other instrumental recordings.',
       'We did not mention this at the start because knowing it could have changed your answers.',
       'If you want your responses withdrawn, contact the person who invited you and quote your session code.',
     ],
