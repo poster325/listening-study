@@ -1,17 +1,26 @@
 /**
  * STUDY CONFIGURATION — all participant-facing wording and response options.
  *
- * Measures below are DRAFTS for review. Any text containing "[EDIT" is a
- * placeholder; live sessions stay blocked until every placeholder is replaced.
+ * The post-study questionnaire (`background`) is `post_study_v2`. Consent and
+ * debrief may still contain "[EDIT" placeholders; live sessions stay blocked
+ * until every placeholder is replaced.
  *
  * Changing wording or options changes the config hash recorded with each
  * session. Bump `version` whenever you change anything that affects data.
  */
-import type { BackgroundItem, ConditionId, ScaleOption } from '../lib/types';
+import { QUESTIONNAIRE_VERSION } from '../lib/questionnaire';
+import type { ConditionId, QuestionnaireItem, QuestionnaireSection, ScaleOption } from '../lib/types';
+
+function scale7(low: string, high: string): ScaleOption[] {
+  return [1, 2, 3, 4, 5, 6, 7].map((value) => ({
+    value,
+    label: value === 1 ? low : value === 7 ? high : '',
+  }));
+}
 
 export const STUDY = {
   studyId: 'metal-label-willingness',
-  version: '0.1.0-draft',
+  version: '0.2.0-draft',
 
   /** Number of recordings each participant evaluates. */
   tracksPerParticipant: 4,
@@ -58,7 +67,7 @@ export const STUDY = {
     { phase: 'check', label: 'Sound check' },
     { phase: 'pre', label: 'First impressions' },
     { phase: 'listen', label: 'Listening' },
-    { phase: 'background', label: 'About you' },
+    { phase: 'background', label: 'Questions' },
     { phase: 'complete', label: 'Done' },
   ] as const,
 
@@ -131,95 +140,165 @@ export const STUDY = {
   },
 
   background: {
-    heading: 'About you',
-    intro: 'A few questions about you and your listening habits.',
-    items: [
-      {
-        id: 'age_band',
-        type: 'choice',
-        prompt: 'What is your age?',
-        required: true,
-        options: [
-          { value: '18-20', label: '18–20' },
-          { value: '21-25', label: '21–25' },
-          { value: '26-30', label: '26–30' },
-          { value: '31+', label: '31+' },
-          { value: 'prefer_not', label: 'Prefer not to say' },
-        ],
-      },
-      {
-        id: 'streaming_frequency',
-        type: 'choice',
-        prompt: 'How often do you use music-streaming services?',
-        required: true,
-        options: [
-          { value: 'daily', label: 'Every day' },
-          { value: 'weekly_several', label: 'A few times a week' },
-          { value: 'weekly_once', label: 'About once a week' },
-          { value: 'less', label: 'Less than once a week' },
-          { value: 'never', label: 'Never' },
-        ],
-      },
-      {
-        id: 'metal_familiarity',
-        type: 'scale',
-        prompt: 'How familiar are you with metal music?',
-        required: true,
-        options: [
-          { value: 1, label: 'Not at all familiar' },
-          { value: 2, label: '' },
-          { value: 3, label: '' },
-          { value: 4, label: '' },
-          { value: 5, label: '' },
-          { value: 6, label: '' },
-          { value: 7, label: 'Extremely familiar' },
-        ],
-      },
-      {
-        id: 'metal_liking',
-        type: 'scale',
-        prompt: 'How much do you like metal music?',
-        required: true,
-        options: [
-          { value: 1, label: 'Not at all' },
-          { value: 2, label: '' },
-          { value: 3, label: '' },
-          { value: 4, label: '' },
-          { value: 5, label: '' },
-          { value: 6, label: '' },
-          { value: 7, label: 'Very much' },
-        ],
-      },
-      {
-        id: 'metal_frequency',
-        type: 'choice',
-        prompt: 'How often do you listen to metal music?',
-        required: true,
-        options: [
-          { value: 'daily', label: 'Every day' },
-          { value: 'weekly_several', label: 'A few times a week' },
-          { value: 'weekly_once', label: 'About once a week' },
-          { value: 'less', label: 'Less than once a week' },
-          { value: 'never', label: 'Never' },
-        ],
-      },
-      {
-        id: 'preferred_genres',
-        type: 'text',
-        prompt: 'Which genres do you usually listen to? (optional)',
-        placeholder: 'For example: jazz, pop, ambient',
-        required: false,
-        maxLength: 300,
-      },
-      {
-        id: 'comments',
-        type: 'text',
-        prompt: 'Any comments about this study? (optional)',
-        required: false,
-        maxLength: 1000,
-      },
-    ] satisfies BackgroundItem[] as BackgroundItem[],
+    questionnaireVersion: QUESTIONNAIRE_VERSION,
+    continueLabel: 'Continue',
+    backLabel: 'Back',
     submitLabel: 'Submit responses',
+    sections: [
+      {
+        heading: 'Tags and listening',
+        intro: 'A few questions about the tags you saw and the music you heard.',
+        items: [
+          {
+            id: 'tag_recognition',
+            type: 'multi',
+            prompt: 'Which tags do you remember seeing? Select all that apply.',
+            required: true,
+            shuffle: true,
+            exclusive: ['dont_remember'],
+            options: [
+              { value: 'dark', label: 'Dark' },
+              { value: 'energetic', label: 'Energetic' },
+              { value: 'epic', label: 'Epic' },
+              { value: 'melodic', label: 'Melodic' },
+              { value: 'metal', label: 'Metal' },
+              { value: 'relaxing', label: 'Relaxing' },
+              { value: 'romantic', label: 'Romantic' },
+              { value: 'dont_remember', label: "Don't remember" },
+            ],
+          },
+          {
+            id: 'tag_attention',
+            type: 'single',
+            layout: 'row',
+            prompt: 'How much attention did you pay to the tags before listening?',
+            required: true,
+            options: [
+              { value: 'none', label: 'None' },
+              { value: 'a_little', label: 'A little' },
+              { value: 'some', label: 'Some' },
+              { value: 'a_lot', label: 'A lot' },
+            ],
+          },
+          {
+            id: 'tag_influence',
+            type: 'single',
+            layout: 'list',
+            prompt: 'Overall, how did the tags affect your willingness to listen?',
+            required: true,
+            options: [
+              { value: 'much_less', label: 'Much less willing' },
+              { value: 'slightly_less', label: 'Slightly less willing' },
+              { value: 'no_effect', label: 'No effect' },
+              { value: 'slightly_more', label: 'Slightly more willing' },
+              { value: 'much_more', label: 'Much more willing' },
+              { value: 'not_sure', label: 'Not sure' },
+            ],
+          },
+          {
+            id: 'expectation_match',
+            type: 'single',
+            layout: 'list',
+            prompt: 'Overall, how closely did the music match what you expected from the tags?',
+            required: true,
+            options: [
+              { value: 'not_at_all', label: 'Not at all' },
+              { value: 'slightly', label: 'Slightly' },
+              { value: 'moderately', label: 'Moderately' },
+              { value: 'very_closely', label: 'Very closely' },
+              { value: 'no_expectation', label: 'No clear expectation' },
+            ],
+          },
+          {
+            id: 'comments',
+            type: 'text',
+            prompt: 'Anything you would like to explain about the tags or your listening decisions? (Optional)',
+            required: false,
+            maxLength: 500,
+          },
+        ] satisfies QuestionnaireItem[],
+      },
+      {
+        heading: 'About your listening',
+        intro: 'A few questions about you and your listening habits.',
+        items: [
+          {
+            id: 'age_band',
+            type: 'single',
+            layout: 'row',
+            prompt: 'What is your age?',
+            required: true,
+            options: [
+              { value: '18-20', label: '18–20' },
+              { value: '21-25', label: '21–25' },
+              { value: '26-30', label: '26–30' },
+              { value: '31+', label: '31+' },
+              { value: 'prefer_not', label: 'Prefer not to say' },
+            ],
+          },
+          {
+            id: 'streaming_frequency',
+            type: 'single',
+            layout: 'list',
+            prompt: 'How often do you use music-streaming services?',
+            required: true,
+            options: [
+              { value: 'daily', label: 'Daily' },
+              { value: 'several_weekly', label: 'Several times a week' },
+              { value: 'about_weekly', label: 'About weekly' },
+              { value: 'less_often', label: 'Less often' },
+              { value: 'never', label: 'Never' },
+            ],
+          },
+          {
+            id: 'preferred_genres',
+            type: 'multi',
+            prompt: 'Which music genres do you usually listen to? Select up to 3.',
+            required: false,
+            maxSelections: 3,
+            options: [
+              { value: 'pop', label: 'Pop' },
+              { value: 'hiphop_rnb', label: 'Hip-hop & R&B' },
+              { value: 'rock', label: 'Rock' },
+              { value: 'metal', label: 'Metal' },
+              { value: 'electronic', label: 'Electronic & dance' },
+              { value: 'jazz_blues', label: 'Jazz & blues' },
+              { value: 'classical', label: 'Classical & soundtrack' },
+              { value: 'other', label: 'Other' },
+            ],
+          },
+          {
+            id: 'metal_familiarity',
+            type: 'scale',
+            prompt: 'How familiar are you with metal music?',
+            required: true,
+            options: scale7('Not at all familiar', 'Extremely familiar'),
+          },
+          {
+            id: 'metal_liking',
+            type: 'scale',
+            prompt: 'How much do you like metal music?',
+            required: true,
+            options: scale7('Not at all', 'Very much'),
+            unsure: { value: 'not_sure', label: 'Not sure' },
+          },
+          {
+            id: 'metal_frequency',
+            type: 'single',
+            layout: 'list',
+            prompt: 'How often do you listen to metal music?',
+            required: true,
+            options: [
+              { value: 'daily', label: 'Daily' },
+              { value: 'several_weekly', label: 'Several times a week' },
+              { value: 'about_weekly', label: 'About weekly' },
+              { value: 'less_often', label: 'Less often' },
+              { value: 'never', label: 'Never' },
+            ],
+          },
+        ] satisfies QuestionnaireItem[],
+      },
+    ] satisfies QuestionnaireSection[],
   },
 
   complete: {

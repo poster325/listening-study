@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { STUDY } from '../config/study';
 import { Shell } from '../components/Shell';
 import { Button, Card, Spinner } from '../components/ui';
+import { shuffleSpecs } from '../lib/questionnaire';
 import { cryptoRng, newSessionId } from '../lib/random';
 import { SCHEDULE, configHash, liveReadiness, stimuliForMode, store, validateMode } from '../lib/runtime';
 import { findSlot, normalizeCode } from '../lib/schedule';
@@ -115,6 +116,8 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
       now: Date.now(),
       assignment,
       userAgent: navigator.userAgent,
+      questionnaireVersion: STUDY.background.questionnaireVersion,
+      shuffleInputs: shuffleSpecs(STUDY.background.sections),
     });
     sessionRef.current = s;
     setSession(s);
@@ -123,7 +126,7 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
     await store.setActive(mode, s.sessionId);
   }, [mode, forcedCondition, slot, gate, persist]);
 
-  const stepKey = session ? `${session.phase}:${session.preIndex}:${session.listenIndex}` : 'none';
+  const stepKey = session ? `${session.phase}:${session.preIndex}:${session.listenIndex}:${session.background.section}` : 'none';
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [stepKey]);

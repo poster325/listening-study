@@ -28,7 +28,7 @@ export function Button({
 
 export function Checkbox({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean }) {
   return (
-    <label className={cx('flex cursor-pointer items-start gap-3 rounded-md py-2 text-[15px] leading-snug', disabled && 'cursor-not-allowed opacity-45')}>
+    <label className={cx('flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md py-1.5 text-[15px] leading-snug', disabled && 'cursor-not-allowed opacity-45')}>
       <input type="checkbox" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span
         aria-hidden
@@ -51,17 +51,25 @@ export function ScaleQuestion({
   value,
   onChange,
   name,
+  required,
+  unsure,
+  unsureSelected,
+  onUnsure,
 }: {
   question: string;
   options: readonly ScaleOption[];
   value: number | null;
   onChange: (v: number) => void;
   name?: string;
+  required?: boolean;
+  unsure?: ChoiceOption;
+  unsureSelected?: boolean;
+  onUnsure?: () => void;
 }) {
   const autoId = useId();
   const groupName = name ?? autoId;
   return (
-    <fieldset>
+    <fieldset aria-required={required || undefined}>
       <legend className="mb-4 text-base leading-snug font-semibold text-white sm:text-lg">{question}</legend>
       <div className="flex flex-col gap-1.5 sm:grid sm:gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         {options.map((o) => {
@@ -92,6 +100,20 @@ export function ScaleQuestion({
           );
         })}
       </div>
+      {unsure && (
+        <label className="mt-3 block cursor-pointer border-t border-line pt-3">
+          <input type="radio" className="peer sr-only" name={groupName} value={unsure.value} checked={unsureSelected === true} onChange={() => onUnsure?.()} />
+          <span
+            className={cx(
+              'flex min-h-11 items-center rounded-lg px-5 text-[15px] font-medium transition-colors',
+              'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white',
+              unsureSelected ? 'bg-accent text-black' : 'bg-elevated text-white hover:bg-hover',
+            )}
+          >
+            {unsure.label}
+          </span>
+        </label>
+      )}
     </fieldset>
   );
 }
@@ -102,16 +124,18 @@ export function ChoiceQuestion({
   value,
   onChange,
   layout = 'row',
+  required,
 }: {
   question: string;
   options: readonly ChoiceOption[];
   value: string | null;
   onChange: (v: string) => void;
   layout?: 'row' | 'list';
+  required?: boolean;
 }) {
   const name = useId();
   return (
-    <fieldset>
+    <fieldset aria-required={required || undefined}>
       <legend className="mb-4 text-base leading-snug font-semibold text-white sm:text-lg">{question}</legend>
       <div className={cx('flex gap-2', layout === 'row' ? 'flex-wrap' : 'flex-col')}>
         {options.map((o) => {
@@ -133,6 +157,54 @@ export function ChoiceQuestion({
           );
         })}
       </div>
+    </fieldset>
+  );
+}
+
+export function CheckQuestion({
+  question,
+  options,
+  value,
+  onToggle,
+  required,
+  maxSelections,
+  exclusive,
+}: {
+  question: string;
+  options: readonly ChoiceOption[];
+  value: readonly string[];
+  onToggle: (option: string) => void;
+  required?: boolean;
+  maxSelections?: number;
+  exclusive?: readonly string[];
+}) {
+  const hintId = useId();
+  const exclusiveSet = new Set(exclusive ?? []);
+  const substantive = value.filter((entry) => !exclusiveSet.has(entry));
+  const atMax = maxSelections != null && substantive.length >= maxSelections;
+  const firstExclusive = options.findIndex((option) => exclusiveSet.has(option.value));
+  return (
+    <fieldset aria-required={required || undefined} aria-describedby={atMax ? hintId : undefined}>
+      <legend className="mb-3 text-base leading-snug font-semibold text-white sm:text-lg">{question}</legend>
+      <div className="flex flex-col">
+        {options.map((option, index) => {
+          const checked = value.includes(option.value);
+          const isExclusive = exclusiveSet.has(option.value);
+          const disabled = !checked && !isExclusive && atMax;
+          return (
+            <div key={option.value} className={index === firstExclusive && firstExclusive > 0 ? 'mt-1 border-t border-line pt-1' : undefined}>
+              <Checkbox checked={checked} disabled={disabled} onChange={() => onToggle(option.value)}>
+                {option.label}
+              </Checkbox>
+            </div>
+          );
+        })}
+      </div>
+      {atMax && (
+        <p id={hintId} className="mt-1 text-sm text-subtle">
+          Uncheck one to choose something else.
+        </p>
+      )}
     </fieldset>
   );
 }

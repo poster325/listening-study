@@ -1,4 +1,4 @@
-import type { BackgroundItem, Session } from './types';
+import type { QuestionnaireAnswer, QuestionnaireItem, Session } from './types';
 
 type Cell = string | number | boolean | null | undefined;
 export type Row = Record<string, Cell>;
@@ -131,7 +131,7 @@ export function ratingsRows(sessions: readonly Session[]): Row[] {
   return rows;
 }
 
-export function sessionColumns(items: readonly BackgroundItem[]): string[] {
+export function sessionColumns(items: readonly QuestionnaireItem[]): string[] {
   return [
     'session_id',
     'mode',
@@ -156,14 +156,21 @@ export function sessionColumns(items: readonly BackgroundItem[]): string[] {
     'final_volume',
     'pre_order',
     'listen_order',
+    'questionnaire_version',
     'background_submitted_at',
     ...items.map((i) => `bg_${i.id}`),
     'user_agent',
   ];
 }
 
+/** Checkbox answers are joined for CSV. JSON export keeps the session's arrays and integers. */
+function formatAnswer(value: QuestionnaireAnswer | undefined): Cell {
+  if (Array.isArray(value)) return value.length ? value.join(TAG_SEP) : null;
+  return value ?? null;
+}
+
 /** One row per session, including background answers. */
-export function sessionRows(sessions: readonly Session[], items: readonly BackgroundItem[]): Row[] {
+export function sessionRows(sessions: readonly Session[], items: readonly QuestionnaireItem[]): Row[] {
   return sessions.map((s) => {
     const row: Row = {
       session_id: s.sessionId,
@@ -186,10 +193,11 @@ export function sessionRows(sessions: readonly Session[], items: readonly Backgr
       final_volume: s.volume,
       pre_order: s.preOrder.join(TAG_SEP),
       listen_order: s.listenOrder.join(TAG_SEP),
-      background_submitted_at: s.background.submittedAt,
+      questionnaire_version: s.background?.questionnaireVersion ?? null,
+      background_submitted_at: s.background?.submittedAt ?? null,
       user_agent: s.userAgent,
     };
-    for (const i of items) row[`bg_${i.id}`] = s.background.answers[i.id] ?? null;
+    for (const i of items) row[`bg_${i.id}`] = formatAnswer(s.background?.answers?.[i.id]);
     return row;
   });
 }

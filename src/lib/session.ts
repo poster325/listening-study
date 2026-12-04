@@ -1,10 +1,13 @@
+import { QUESTIONNAIRE_VERSION, QuestionnaireError, buildOptionOrders, commitTextAnswers, hasAnswer, normalizeAnswer, type ShuffleSpec } from './questionnaire';
 import { assignCondition, shuffle, type Rng } from './random';
 import type {
-  BackgroundItem,
   ConditionId,
   ItemTiming,
   ListeningResponse,
   PlaybackRecord,
+  QuestionnaireAnswer,
+  QuestionnaireItem,
+  QuestionnaireSection,
   Recognition,
   Session,
   SessionMode,
@@ -35,6 +38,9 @@ export interface CreateSessionInput {
   assignment?: AssignmentInput;
   userAgent?: string;
   volume?: number;
+  questionnaireVersion?: string;
+  /** Multi-select items shuffled once from the session id, not from `rng`. */
+  shuffleInputs?: readonly ShuffleSpec[];
 }
 
 export type AssignmentInput =
@@ -119,7 +125,14 @@ export function createSession(input: CreateSessionInput): Session {
     volume: input.volume ?? 0.8,
     willingness: {},
     listening: {},
-    background: { shownAt: null, submittedAt: null, answers: {} },
+    background: {
+      shownAt: null,
+      submittedAt: null,
+      section: 0,
+      questionnaireVersion: input.questionnaireVersion ?? QUESTIONNAIRE_VERSION,
+      optionOrders: buildOptionOrders(input.sessionId, input.shuffleInputs ?? []),
+      answers: {},
+    },
     completedAt: null,
   };
 }
@@ -338,23 +351,41 @@ export function submitListening(s: Session, stimulusId: string, now: number): Se
 
 // ---------- Background ----------
 
-export function setBackgroundAnswer(s: Session, itemId: string, value: string | number | null, now: number): Session {
+export function setBackgroundAnswer(s: Session, itemId: string, value: QuestionnaireAnswer, items: readonly QuestionnaireItem[], now: number): Session {
   requirePhase(s, 'background');
-  return touch({ ...s, background: { ...s.background, answers: { ...s.background.answers, [itemId]: value } } }, now);
+  const item = items.find((candidate) => candidate.id === itemId);
+  if (!item) throw new TransitionError(`Unknown question ${itemId}.`);
+  let stored: QuestionnaireAnswer;
+  try {
+    stored = normalizeAnswer(item, value, s.background.optionOrders?.[itemId]);
+  } catch (err) {
+    if (err instanceof QuestionnaireError) throw new TransitionError(err.message);
+    throw err;
+  }
+  return touch({ ...s, background: { ...s.background, answers: { ...s.background.answers, [itemId]: stored } } }, now);
 }
 
-export function missingBackground(s: Session, items: readonly BackgroundItem[]): string[] {
-  return items
-    .filter((i) => i.required)
-    .filter((i) => {
-      const v = s.background.answers[i.id];
-      return v == null || (typeof v === 'string' && v.trim() === '');
-    })
-    .map((i) => i.id);
+export function missingBackground(s: Session, items: readonly QuestionnaireItem[]): string[] {
+  return items.filter((item) => item.required && !hasAnswer(item, s.background.answers[item.id])).map((item) => item.id);
 }
 
-export function submitBackground(s: Session, items: readonly BackgroundItem[], now: number): Session {
+export function setBackgroundSection(s: Session, section: number, sections: readonly QuestionnaireSection[], now: number): Session {
   requirePhase(s, 'background');
+  if (!Number.isInteger(section) || section < 0 || section >= sections.length) throw new TransitionError('Unknown questionnaire section.');
+  if (section > s.background.section) {
+    for (let i = s.background.section; i < section; i++) {
+      const missing = missingBackground(s, sections[i].items);
+      if (missing.length) throw new TransitionError(`Missing required answers: ${missing.join(', ')}`);
+    }
+  }
+  if (section === s.background.section) return s;
+  return touch({ ...s, background: { ...s.background, section } }, now);
+}
+
+export function submitBackground(s: Session, sections: readonly QuestionnaireSection[], now: number): Session {
+  requirePhase(s, 'background');
+  if (s.background.section !== sections.length - 1) throw new TransitionError('The questionnaire is not finished.');
+  const items = sections.flatMap((section) => section.items);
   const missing = missingBackground(s, items);
   if (missing.length) throw new TransitionError(`Missing required answers: ${missing.join(', ')}`);
   return touch(
@@ -363,7 +394,7 @@ export function submitBackground(s: Session, items: readonly BackgroundItem[], n
       phase: 'complete',
       status: 'completed',
       completedAt: iso(now),
-      background: { ...s.background, submittedAt: iso(now) },
+      background: { ...s.background, answers: commitTextAnswers(s.background.answers, items), submittedAt: iso(now) },
     },
     now,
   );

@@ -37,10 +37,30 @@ export interface ChoiceOption {
   label: string;
 }
 
-export type BackgroundItem =
-  | { id: string; type: 'choice'; prompt: string; options: ChoiceOption[]; required: boolean }
-  | { id: string; type: 'scale'; prompt: string; options: ScaleOption[]; required: boolean }
+export type QuestionnaireAnswer = string | number | string[] | null;
+
+export type QuestionnaireItem =
+  | { id: string; type: 'single'; prompt: string; options: readonly ChoiceOption[]; required: boolean; layout?: 'row' | 'list' }
+  | { id: string; type: 'scale'; prompt: string; options: readonly ScaleOption[]; required: boolean; unsure?: ChoiceOption }
+  | {
+      id: string;
+      type: 'multi';
+      prompt: string;
+      options: readonly ChoiceOption[];
+      required: boolean;
+      maxSelections?: number;
+      /** Selecting one of these clears every other selection, and selecting anything else clears these. */
+      exclusive?: readonly string[];
+      /** Shuffle the non-exclusive options once per session. Exclusive options stay last. */
+      shuffle?: boolean;
+    }
   | { id: string; type: 'text'; prompt: string; placeholder?: string; required: boolean; maxLength: number };
+
+export interface QuestionnaireSection {
+  heading: string;
+  intro: string;
+  items: readonly QuestionnaireItem[];
+}
 
 export interface ItemTiming {
   shownAt: string;
@@ -163,7 +183,12 @@ export interface Session {
   background: {
     shownAt: string | null;
     submittedAt: string | null;
-    answers: Record<string, string | number | null>;
+    /** Index into the post-study questionnaire sections. Answers survive section changes. */
+    section: number;
+    questionnaireVersion: string;
+    /** Presented option order for shuffled multi-select items, fixed for this session. */
+    optionOrders: Record<string, string[]>;
+    answers: Record<string, QuestionnaireAnswer>;
   };
   completedAt: string | null;
 }

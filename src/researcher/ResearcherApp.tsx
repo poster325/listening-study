@@ -3,6 +3,7 @@ import { STUDY } from '../config/study';
 import { STIMULUS_CANDIDATES } from '../config/stimuli';
 import { Button, Checkbox, LogoMark, cx } from '../components/ui';
 import { RATINGS_COLUMNS, downloadText, ratingsRows, sessionColumns, sessionRows, toCsv, toJson } from '../lib/export';
+import { allItems } from '../lib/questionnaire';
 import { positionCounts } from '../lib/schedule';
 import {
   SCHEDULE,
@@ -42,8 +43,9 @@ export function ResearcherApp() {
 
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const exportRatings = () => downloadText(`${STUDY.studyId}_ratings_${stamp()}.csv`, toCsv(ratingsRows(exportSet), RATINGS_COLUMNS), 'text/csv;charset=utf-8');
+  const postStudyItems = allItems(STUDY.background.sections);
   const exportSessions = () =>
-    downloadText(`${STUDY.studyId}_sessions_${stamp()}.csv`, toCsv(sessionRows(exportSet, STUDY.background.items), sessionColumns(STUDY.background.items)), 'text/csv;charset=utf-8');
+    downloadText(`${STUDY.studyId}_sessions_${stamp()}.csv`, toCsv(sessionRows(exportSet, postStudyItems), sessionColumns(postStudyItems)), 'text/csv;charset=utf-8');
   const exportJson = () =>
     downloadText(
       `${STUDY.studyId}_sessions_${stamp()}.json`,
@@ -193,7 +195,7 @@ export function ResearcherApp() {
 
         <Section title="Export">
           <p className="mb-3 text-sm text-muted">
-            Ratings CSV: one row per session × recording. Sessions CSV: one row per session with background answers. JSON: everything, including playback event logs.
+            Ratings CSV: one row per session × recording. Sessions CSV: one row per session with the post-study questionnaire. JSON: everything, including playback event logs.
             Incomplete sessions are included and marked <code className="text-white">in_progress</code>.
           </p>
           <Checkbox checked={includeDemo} onChange={setIncludeDemo}>

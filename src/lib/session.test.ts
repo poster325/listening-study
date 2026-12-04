@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STUDY } from '../config/study';
-import { RATINGS_COLUMNS, ratingsRows, sessionRows, toCsv } from './export';
+import { RATINGS_COLUMNS, ratingsRows, sessionColumns, sessionRows, toCsv, toJson } from './export';
+import { QUESTIONNAIRE_VERSION, allItems, applyMultiToggle, shuffleSpecs } from './questionnaire';
 import { cryptoRng, seededRng } from './random';
 import {
   confirmPlaybackCheck,
@@ -14,13 +15,14 @@ import {
   selectRecognition,
   selectWillingness,
   setBackgroundAnswer,
+  setBackgroundSection,
   submitBackground,
   submitListening,
   submitWillingness,
   updatePlayback,
 } from './session';
 import { DuplicateSubmissionError, LocalStorageStore, MemoryStorage } from './storage';
-import type { ConditionId, Session, StimulusConfig } from './types';
+import type { ConditionId, QuestionnaireAnswer, QuestionnaireItem, Session, StimulusConfig } from './types';
 
 const STIMS: StimulusConfig[] = [1, 2, 3, 4].map((n) => ({
   id: `s${n}`,
@@ -52,7 +54,26 @@ function make(opts: { seed?: number; condition?: ConditionId; mode?: 'live' | 'd
     rng: seededRng(opts.seed ?? 1),
     now: tick(),
     assignment: opts.condition ? { method: 'demo-forced', condition: opts.condition } : undefined,
+    questionnaireVersion: STUDY.background.questionnaireVersion,
+    shuffleInputs: shuffleSpecs(STUDY.background.sections),
   });
+}
+
+const SECTIONS = STUDY.background.sections;
+const ITEMS = allItems(SECTIONS);
+
+function sampleAnswer(item: QuestionnaireItem): QuestionnaireAnswer {
+  if (item.type === 'single') return item.options[0].value;
+  if (item.type === 'scale') return 4;
+  if (item.type === 'multi') {
+    const exclusive = new Set(item.exclusive ?? []);
+    return [item.options.find((option) => !exclusive.has(option.value))!.value];
+  }
+  return 'x';
+}
+
+function isFilled(value: QuestionnaireAnswer | undefined) {
+  return value != null && !(Array.isArray(value) && value.length === 0);
 }
 
 function heard(duration = 50) {
@@ -84,12 +105,12 @@ function doListen(s: Session) {
 }
 
 function doBackground(s: Session) {
-  for (const item of STUDY.background.items) {
-    if (!item.required) continue;
-    const v = item.type === 'scale' ? 4 : item.type === 'choice' ? item.options[0].value : 'x';
-    s = setBackgroundAnswer(s, item.id, v, tick(200));
+  for (const item of ITEMS) {
+    if (!item.required || isFilled(s.background.answers[item.id])) continue;
+    s = setBackgroundAnswer(s, item.id, sampleAnswer(item), ITEMS, tick(200));
   }
-  return submitBackground(s, STUDY.background.items, tick());
+  s = setBackgroundSection(s, SECTIONS.length - 1, SECTIONS, tick());
+  return submitBackground(s, SECTIONS, tick());
 }
 
 describe('condition assignment and tags', () => {
@@ -169,7 +190,7 @@ describe('persistence and refresh recovery', () => {
     expect(await store.submit({ ...s, background: { ...s.background, answers: {} } })).toBe('duplicate');
     expect((await store.list())[0].background.answers).toEqual(s.background.answers);
     await expect(store.save({ ...s, status: 'in_progress' })).rejects.toBeInstanceOf(DuplicateSubmissionError);
-    expect(() => submitBackground(s, STUDY.background.items, tick())).toThrow();
+    expect(() => submitBackground(s, SECTIONS, tick())).toThrow();
   });
 });
 
@@ -273,14 +294,158 @@ describe('response-to-track mapping and export', () => {
 
   it('writes valid CSV with one data line per row and escapes free text', () => {
     let s = doListen(doPre(passCheck(make({ seed: 13 }))));
-    s = setBackgroundAnswer(s, 'comments', '=HYPERLINK("x"), with "quotes"\nand newline', tick());
+    s = setBackgroundAnswer(s, 'comments', '=HYPERLINK("x"), with "quotes"\nand newline', ITEMS, tick());
     s = doBackground(s);
     const csv = toCsv(ratingsRows([s]), RATINGS_COLUMNS);
     const lines = csv.trim().split('\r\n');
     expect(lines).toHaveLength(5);
     expect(lines[0].split(',')).toEqual([...RATINGS_COLUMNS]);
 
-    const sessCsv = toCsv(sessionRows([s], STUDY.background.items), ['session_id', 'bg_comments']);
+    const sessCsv = toCsv(sessionRows([s], ITEMS), ['session_id', 'bg_comments']);
     expect(sessCsv).toContain(`"'=HYPERLINK(""x""), with ""quotes""\nand newline"`);
+  });
+});
+
+describe('post-study questionnaire', () => {
+  const multi = (id: string) => {
+    const item = ITEMS.find((candidate) => candidate.id === id);
+    if (!item || item.type !== 'multi') throw new Error(`missing multi item ${id}`);
+    return item;
+  };
+
+  it('asks the same questions in both conditions and keeps trial tags unchanged', () => {
+    const text = JSON.stringify(STUDY.background.sections);
+    expect(text).not.toMatch(/distractor|condition A|descriptive tags only/i);
+    const a = make({ seed: 4, condition: 'A', mode: 'demo' });
+    const b = make({ seed: 4, condition: 'B', mode: 'demo' });
+    expect(a.background.questionnaireVersion).toBe(QUESTIONNAIRE_VERSION);
+    expect(a.background.optionOrders).toEqual(b.background.optionOrders);
+    expect(a.stimuli.map((stimulus) => stimulus.displayedTags)).not.toEqual(b.stimuli.map((stimulus) => stimulus.displayedTags));
+    expect(a.background.answers).toEqual({});
+    const tags = multi('tag_recognition');
+    expect(tags.options.map((option) => option.label)).toEqual(['Dark', 'Energetic', 'Epic', 'Melodic', 'Metal', 'Relaxing', 'Romantic', "Don't remember"]);
+    expect(tags.exclusive).toEqual(['dont_remember']);
+  });
+
+  it('shuffles tag options once per session and keeps "Don\'t remember" last', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const order = make({ seed }).background.optionOrders.tag_recognition;
+      expect(order.at(-1)).toBe('dont_remember');
+      expect(new Set(order)).toEqual(new Set(['dark', 'energetic', 'epic', 'melodic', 'metal', 'relaxing', 'romantic', 'dont_remember']));
+      expect(make({ seed }).background.optionOrders.tag_recognition).toEqual(order);
+      seen.add(order.join('|'));
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  it('enforces required answers, the genre limit, and mutually exclusive choices', () => {
+    let s = doListen(doPre(passCheck(make({ seed: 21 }))));
+    expect(s.phase).toBe('background');
+    expect(s.background.section).toBe(0);
+    expect(() => setBackgroundSection(s, 1, SECTIONS, tick())).toThrow(/tag_recognition/);
+    expect(() => submitBackground(s, SECTIONS, tick())).toThrow(/not finished/);
+
+    const tags = multi('tag_recognition');
+    expect(applyMultiToggle(['dark', 'metal'], 'dont_remember', tags)).toEqual(['dont_remember']);
+    expect(applyMultiToggle(['dont_remember'], 'epic', tags)).toEqual(['epic']);
+    expect(() => setBackgroundAnswer(s, 'tag_recognition', ['dark', 'dont_remember'], ITEMS, tick())).toThrow();
+    s = setBackgroundAnswer(s, 'tag_recognition', ['dont_remember'], ITEMS, tick());
+    expect(s.background.answers.tag_recognition).toEqual(['dont_remember']);
+    s = setBackgroundAnswer(s, 'tag_recognition', applyMultiToggle(['dont_remember'], 'relaxing', tags), ITEMS, tick());
+    expect(s.background.answers.tag_recognition).toEqual(['relaxing']);
+
+    for (const item of SECTIONS[0].items) {
+      if (!item.required || isFilled(s.background.answers[item.id])) continue;
+      s = setBackgroundAnswer(s, item.id, sampleAnswer(item), ITEMS, tick());
+    }
+    const sectionOne = {
+      tag_recognition: s.background.answers.tag_recognition,
+      tag_attention: s.background.answers.tag_attention,
+      tag_influence: s.background.answers.tag_influence,
+      expectation_match: s.background.answers.expectation_match,
+    };
+    s = setBackgroundSection(s, 1, SECTIONS, tick());
+    s = setBackgroundAnswer(s, 'age_band', '26-30', ITEMS, tick());
+    s = setBackgroundSection(s, 0, SECTIONS, tick());
+    expect(s.background.section).toBe(0);
+    expect(s.background.answers.tag_recognition).toEqual(sectionOne.tag_recognition);
+    expect(s.background.answers.age_band).toBe('26-30');
+    s = setBackgroundSection(s, 1, SECTIONS, tick());
+    expect(s.background.answers.age_band).toBe('26-30');
+    expect(s.background.answers.tag_influence).toBe(sectionOne.tag_influence);
+
+    const genres = multi('preferred_genres');
+    s = setBackgroundAnswer(s, 'preferred_genres', ['other', 'rock', 'metal'], ITEMS, tick());
+    expect(s.background.answers.preferred_genres).toEqual(['rock', 'metal', 'other']);
+    expect(() => setBackgroundAnswer(s, 'preferred_genres', ['pop', 'rock', 'metal', 'other'], ITEMS, tick())).toThrow();
+    expect(() => applyMultiToggle(['pop', 'rock', 'metal'], 'jazz_blues', genres)).toThrow(/at most 3/);
+    expect(s.background.answers.preferred_genres).toEqual(['rock', 'metal', 'other']);
+    expect(s.background.answers).not.toHaveProperty('preferred_genres_other');
+
+    s = setBackgroundAnswer(s, 'metal_familiarity', 6, ITEMS, tick());
+    s = setBackgroundAnswer(s, 'metal_liking', 7, ITEMS, tick());
+    expect(s.background.answers.metal_liking).toBe(7);
+    s = setBackgroundAnswer(s, 'metal_liking', 'not_sure', ITEMS, tick());
+    expect(s.background.answers.metal_liking).toBe('not_sure');
+    expect(s.background.answers.metal_liking).not.toBeNull();
+    s = setBackgroundAnswer(s, 'metal_liking', 1, ITEMS, tick());
+    expect(s.background.answers.metal_liking).toBe(1);
+    expect(() => setBackgroundAnswer(s, 'comments', 'x'.repeat(501), ITEMS, tick())).toThrow();
+
+    const untouched = doListen(doPre(passCheck(make({ seed: 22 }))));
+    expect(untouched.background.answers.metal_liking).toBeUndefined();
+    expect(() => submitBackground(setBackgroundSection(s, 1, SECTIONS, tick()), SECTIONS, tick())).toThrow(/metal_frequency/);
+  });
+
+  it('saves typed answers separately from willingness and exports their data types', () => {
+    let s = doListen(doPre(passCheck(make({ seed: 23, condition: 'A', mode: 'demo' }))));
+    const willingness = Object.fromEntries(Object.entries(s.willingness).map(([id, response]) => [id, response.value]));
+    s = setBackgroundAnswer(s, 'tag_influence', 'much_more', ITEMS, tick());
+    s = setBackgroundAnswer(s, 'tag_recognition', ['metal', 'romantic', 'dark'], ITEMS, tick());
+    s = doBackground(s);
+
+    expect(s.status).toBe('completed');
+    expect(s.background.questionnaireVersion).toBe('post_study_v2');
+    expect(s.background.answers.tag_influence).toBe('much_more');
+    expect(s.background.answers.tag_recognition).toEqual(
+      s.background.optionOrders.tag_recognition.filter((value) => ['dark', 'metal', 'romantic'].includes(value)),
+    );
+    expect(Array.isArray(s.background.answers.tag_recognition)).toBe(true);
+    expect(s.background.answers.metal_familiarity).toBe(4);
+    expect(Number.isInteger(s.background.answers.metal_familiarity)).toBe(true);
+    for (const id of s.preOrder) expect(s.willingness[id].value).toBe(willingness[id]);
+    expect(s.stimuli.every((stimulus) => stimulus.displayedTags.at(-1) === 'Metal')).toBe(true);
+
+    const row = sessionRows([s], ITEMS)[0];
+    expect(row.questionnaire_version).toBe('post_study_v2');
+    expect(row.bg_metal_familiarity).toBe(4);
+    expect(typeof row.bg_metal_familiarity).toBe('number');
+    expect(row.bg_tag_influence).toBe('much_more');
+    expect(row.bg_tag_recognition).toBe((s.background.answers.tag_recognition as string[]).join(' | '));
+    expect(row.bg_preferred_genres).toBeNull();
+    expect(sessionColumns(ITEMS)).toContain('questionnaire_version');
+    expect(ratingsRows([s]).every((rating) => rating.willingness === willingness[rating.stimulus_id as string])).toBe(true);
+
+    const parsed = JSON.parse(toJson([s], { studyId: 't' })) as { sessions: Session[] };
+    const saved = parsed.sessions[0];
+    expect(saved.background.questionnaireVersion).toBe('post_study_v2');
+    expect(saved.background.answers.tag_recognition).toEqual(s.background.answers.tag_recognition);
+    expect(saved.background.answers.metal_familiarity).toBe(4);
+    expect(saved.stimuli.map((stimulus) => stimulus.displayedTags)).toEqual(s.stimuli.map((stimulus) => stimulus.displayedTags));
+  });
+
+  it('stores "Not sure" on the liking scale as its own value', () => {
+    let s = doListen(doPre(passCheck(make({ seed: 24 }))));
+    for (const item of ITEMS) {
+      if (!item.required) continue;
+      s = setBackgroundAnswer(s, item.id, item.id === 'metal_liking' ? 'not_sure' : sampleAnswer(item), ITEMS, tick());
+    }
+    s = setBackgroundSection(s, 1, SECTIONS, tick());
+    s = submitBackground(s, SECTIONS, tick());
+    expect(s.background.answers.metal_liking).toBe('not_sure');
+    expect(sessionRows([s], ITEMS)[0].bg_metal_liking).toBe('not_sure');
+    const parsed = JSON.parse(toJson([s], {})) as { sessions: Session[] };
+    expect(parsed.sessions[0].background.answers.metal_liking).toBe('not_sure');
   });
 });
