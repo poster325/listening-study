@@ -22,8 +22,12 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActive();
     if (!ss) return out({ ok: false, error: 'Bind this script to the spreadsheet.' });
     if (body.action === 'save') return out(saveSession(ss, body));
+    if (body.action === 'codes') {
+      writeCodes(ss, body.codes);
+      return out({ ok: true, sheetUrl: ss.getUrl() });
+    }
     if (body.action === 'load') return out({ ok: true, storage: 'ready', sheetUrl: ss.getUrl(), sessions: loadSessions(ss) });
-    if (body.action === 'delete') return out(deleteMode(ss, body.mode));
+    if (body.action === 'delete') return out(deleteMode(ss, body.mode, body.codes));
     return out({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     return out({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -44,6 +48,7 @@ function saveSession(ss, body) {
   writeSession(ss, session);
   upsert(sheetNamed(ss, 'Responses'), body.response.columns, body.response.rows, session.sessionId);
   upsert(sheetNamed(ss, 'Recordings'), body.recordings.columns, body.recordings.rows, session.sessionId);
+  if (body.codes) writeCodes(ss, body.codes);
   return { ok: true, result: 'saved', sheetUrl: ss.getUrl() };
 }
 
@@ -64,7 +69,7 @@ function loadSessions(ss) {
   return sessions;
 }
 
-function deleteMode(ss, mode) {
+function deleteMode(ss, mode, codes) {
   var removed = 0;
   var ids = {};
   loadSessions(ss).forEach(function (session) {
@@ -75,7 +80,67 @@ function deleteMode(ss, mode) {
   dropRaw(ss, ids);
   dropIds(sheetNamed(ss, 'Responses'), ids);
   dropIds(sheetNamed(ss, 'Recordings'), ids);
+  if (codes) writeCodes(ss, codes);
   return { ok: true, removed: removed };
+}
+
+function writeCodes(ss, roster) {
+  if (!roster || !roster.columns || !roster.rows) return;
+  var sessions = loadSessions(ss);
+  var byCode = {};
+  sessions.forEach(function (s) {
+    if (!s || s.mode !== 'live' || !s.assignment || !s.assignment.code) return;
+    var code = String(s.assignment.code);
+    var prev = byCode[code];
+    if (!prev || (prev.status !== 'completed' && s.status === 'completed')) byCode[code] = s;
+  });
+  var extra = ['status', 'hand_out_next', 'session_id', 'started_at', 'completed_at'];
+  var columns = roster.columns.slice();
+  extra.forEach(function (name) {
+    if (columns.indexOf(name) === -1) columns.push(name);
+  });
+  var codeIdx = roster.columns.indexOf('code');
+  var marked = false;
+  var rows = roster.rows.map(function (row) {
+    var code = codeIdx === -1 ? '' : String(row[codeIdx] || '');
+    var session = byCode[code];
+    var status = !session ? 'available' : session.status === 'completed' ? 'completed' : 'in progress';
+    var hand = !marked && status === 'available' ? 'yes' : '';
+    if (hand) marked = true;
+    var padded = align(columns, roster.columns, row);
+    var extraValues = {
+      status: status,
+      hand_out_next: hand,
+      session_id: session ? String(session.sessionId || '') : '',
+      started_at: session ? String(session.createdAt || '') : '',
+      completed_at: session && session.status === 'completed' ? String(session.completedAt || '') : '',
+    };
+    return columns.map(function (name, i) {
+      return extra.indexOf(name) === -1 ? padded[i] : extraValues[name];
+    });
+  });
+  writeTable(ss, 'Codes', columns, rows);
+}
+
+function writeTable(ss, name, columns, rows) {
+  var sheet = sheetNamed(ss, name);
+  var all = [columns].concat(rows);
+  sheet.clear();
+  sheet.getRange(1, 1, all.length, columns.length).setValues(all);
+  sheet.setFrozenRows(1);
+  if (name === 'Codes' && sheet.getIndex() !== 1) {
+    ss.setActiveSheet(sheet);
+    ss.moveActiveSheet(1);
+  }
+  var hand = columns.indexOf('hand_out_next');
+  if (hand !== -1) {
+    for (var r = 0; r < rows.length; r++) {
+      if (rows[r][hand] === 'yes') {
+        sheet.getRange(r + 2, 1, 1, columns.length).setBackground('#fff3bf');
+        break;
+      }
+    }
+  }
 }
 
 function readSession(ss, sessionId) {

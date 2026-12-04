@@ -1,4 +1,5 @@
 const sheets = require('./sheets');
+const CODE_ROWS = require('./codes.json');
 
 const PREFIX = 'sessions/';
 const SAFE_ID = /^[A-Za-z0-9_-]{8,80}$/;
@@ -57,6 +58,15 @@ const RESPONSE_BASE = [
   'phase_reached', 'session_created_at', 'session_completed_at', 'pre_order', 'listen_order',
 ];
 
+const CODE_COLUMNS = [
+  'issue_order', 'block', 'recording_pool', 'tag_condition', 'sequence_id', 'code', 'link_path',
+  'first_impressions_order', 'listening_order', 'balanced_stop',
+];
+
+function codePack() {
+  return pack(CODE_COLUMNS, CODE_ROWS);
+}
+
 function responsePack(sessions) {
   const rows = sessionRows(sessions);
   const extra = [];
@@ -103,6 +113,7 @@ async function saveToRecord(session) {
       const result = await sheets.save(session, {
         response: responsePack([session]),
         recordings: pack(RATINGS_COLUMNS, ratingsRows([session])),
+        codes: codePack(),
       });
       return { status: result.result === 'duplicate' ? 409 : 200, body: { ok: true, result: result.result, sheetUrl: result.sheetUrl } };
     } catch (err) {
@@ -131,7 +142,7 @@ async function saveToRecord(session) {
 async function deleteFromRecord(mode) {
   if (sheets.configured()) {
     try {
-      return { status: 200, body: { ok: true, removed: await sheets.remove(mode) } };
+      return { status: 200, body: { ok: true, removed: await sheets.remove(mode, codePack()) } };
     } catch (err) {
       console.error(err);
       return { status: 503, body: { ok: false, storage: 'unavailable' } };

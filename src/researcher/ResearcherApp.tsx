@@ -118,7 +118,7 @@ export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
           {source === 'server' ? (
             storage === 'ready' ? (
               <>
-                Each response is added to the Google Sheet, one row per person and one row per song.
+                Each response is added to the Google Sheet. The Codes tab lists every code and marks the next one to hand out. Recordings has one row per song.
                 {sheetUrl && (
                   <>
                     {' '}

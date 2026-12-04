@@ -30,8 +30,19 @@ async function callSheet(payload) {
 }
 
 async function save(session, tables) {
-  const data = await callSheet({ action: 'save', session, response: tables.response, recordings: tables.recordings });
+  const data = await callSheet({
+    action: 'save',
+    session,
+    response: tables.response,
+    recordings: tables.recordings,
+    codes: tables.codes,
+  });
   return { result: data.result === 'duplicate' ? 'duplicate' : 'saved', sheetUrl: data.sheetUrl || '' };
+}
+
+async function syncCodes(codes) {
+  const data = await callSheet({ action: 'codes', codes });
+  return data.sheetUrl || '';
 }
 
 async function load() {
@@ -39,9 +50,9 @@ async function load() {
   return { sessions: Array.isArray(data.sessions) ? data.sessions : [], sheetUrl: data.sheetUrl || '' };
 }
 
-async function remove(mode) {
-  const data = await callSheet({ action: 'delete', mode });
+async function remove(mode, codes) {
+  const data = await callSheet({ action: 'delete', mode, codes });
   return data.removed ?? 0;
 }
 
-module.exports = { configured, save, load, remove };
+module.exports = { configured, save, load, remove, syncCodes };
