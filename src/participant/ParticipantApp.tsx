@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { STUDY } from '../config/study';
 import { Shell } from '../components/Shell';
 import { Button, Card, Spinner } from '../components/ui';
-import { uploadSession } from '../lib/api';
+import { codeAlreadyUsed, uploadSession } from '../lib/api';
 import { shuffleSpecs } from '../lib/questionnaire';
 import { cryptoRng, newSessionId } from '../lib/random';
 import { SCHEDULE, configHash, isStaleDemoSession, liveReadiness, stimuliForMode, stimuliForRecordingGroup, store, validateMode } from '../lib/runtime';
@@ -78,6 +78,7 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
         else if (activeCode && !slot) nextGate = 'invalid-link';
         else if (requiresCode && !slot) nextGate = 'needs-link';
         else if (slot && (await store.list()).some((x) => x.mode === mode && x.assignment?.code === slot.code)) nextGate = 'used-link';
+        else if (slot && mode === 'live' && (await codeAlreadyUsed(slot.code))) nextGate = 'used-link';
       }
       if (cancelled) return;
       const resumed = s ? markResumed(s, Date.now()) : null;

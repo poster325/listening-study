@@ -331,13 +331,13 @@ export const STUDY = {
     codeLabel: 'Code',
     codeButton: 'Continue',
     codeInvalid: 'That code is not recognised. Check it and try again.',
-    codeUsed: 'That code has already been used on this device. Contact the research team if this is a mistake.',
+    codeUsed: 'That code has already been used. Contact the research team if this is a mistake.',
     needsLinkHeading: 'Enter your code',
     needsLinkBody: 'Type the code you were given, then continue.',
     invalidLinkHeading: 'That code is not recognised',
     invalidLinkBody: 'Check it and try again, or contact the research team.',
     usedLinkHeading: 'That code has already been used',
-    usedLinkBody: 'Each code can only be used once on this device. Contact the research team if this is a mistake.',
+    usedLinkBody: 'Each code can only be used once. Contact the research team if this is a mistake.',
   },
 
   common: {

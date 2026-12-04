@@ -22,6 +22,22 @@ function headers(key?: string): HeadersInit {
   return key ? { 'content-type': 'application/json', 'x-researcher-key': key } : { 'content-type': 'application/json' };
 }
 
+export async function codeAlreadyUsed(code: string): Promise<boolean> {
+  try {
+    const res = await fetch('/api/codes', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ code }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return false;
+    const body = (await res.json()) as { used?: boolean };
+    return body.used === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function checkResearcherKey(key: string): Promise<'ok' | 'rejected' | 'offline'> {
   try {
     const res = await fetch('/api/researcher/check', { method: 'POST', headers: headers(), body: JSON.stringify({ key }) });

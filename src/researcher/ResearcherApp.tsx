@@ -61,7 +61,7 @@ export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
         studyId: STUDY.studyId,
         configVersion: STUDY.version,
         includesDemo: includeDemo,
-        storage: source === 'server' ? 'study server (data/recordings.csv and data/sessions.csv)' : 'browser-localStorage (this device only)',
+        storage: source === 'server' ? 'Google Sheet' : 'browser-localStorage (this device only)',
       }),
       'application/json',
     );
@@ -118,7 +118,7 @@ export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
           {source === 'server' ? (
             storage === 'ready' ? (
               <>
-                Each response is added to the Google Sheet. The Codes tab lists every code and marks the next one to hand out. Recordings has one row per song.
+                Each response is added to the Google Sheet. In the Codes tab, set handed_out to O when you give a code out and leave X until then. Recordings has one row per song.
                 {sheetUrl && (
                   <>
                     {' '}

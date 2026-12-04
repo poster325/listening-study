@@ -90,27 +90,25 @@ function writeCodes(ss, roster) {
   var byCode = {};
   sessions.forEach(function (s) {
     if (!s || s.mode !== 'live' || !s.assignment || !s.assignment.code) return;
-    var code = String(s.assignment.code);
+    var code = String(s.assignment.code).trim().toUpperCase();
     var prev = byCode[code];
     if (!prev || (prev.status !== 'completed' && s.status === 'completed')) byCode[code] = s;
   });
-  var extra = ['status', 'hand_out_next', 'session_id', 'started_at', 'completed_at'];
+  var marks = readHandedOut(ss);
+  var extra = ['status', 'handed_out', 'session_id', 'started_at', 'completed_at'];
   var columns = roster.columns.slice();
   extra.forEach(function (name) {
     if (columns.indexOf(name) === -1) columns.push(name);
   });
   var codeIdx = roster.columns.indexOf('code');
-  var marked = false;
   var rows = roster.rows.map(function (row) {
-    var code = codeIdx === -1 ? '' : String(row[codeIdx] || '');
+    var code = codeIdx === -1 ? '' : String(row[codeIdx] || '').trim().toUpperCase();
     var session = byCode[code];
     var status = !session ? 'available' : session.status === 'completed' ? 'completed' : 'in progress';
-    var hand = !marked && status === 'available' ? 'yes' : '';
-    if (hand) marked = true;
     var padded = align(columns, roster.columns, row);
     var extraValues = {
       status: status,
-      hand_out_next: hand,
+      handed_out: marks[code] || 'X',
       session_id: session ? String(session.sessionId || '') : '',
       started_at: session ? String(session.createdAt || '') : '',
       completed_at: session && session.status === 'completed' ? String(session.completedAt || '') : '',
@@ -132,15 +130,33 @@ function writeTable(ss, name, columns, rows) {
     ss.setActiveSheet(sheet);
     ss.moveActiveSheet(1);
   }
-  var hand = columns.indexOf('hand_out_next');
-  if (hand !== -1) {
+  var mark = columns.indexOf('handed_out');
+  if (mark !== -1 && rows.length) {
+    var rule = SpreadsheetApp.newDataValidation().requireValueInList(['O', 'X'], true).setAllowInvalid(false).build();
+    var markRange = sheet.getRange(2, mark + 1, rows.length, 1);
+    markRange.setDataValidation(rule);
     for (var r = 0; r < rows.length; r++) {
-      if (rows[r][hand] === 'yes') {
-        sheet.getRange(r + 2, 1, 1, columns.length).setBackground('#fff3bf');
-        break;
-      }
+      sheet.getRange(r + 2, mark + 1).setBackground(rows[r][mark] === 'O' ? '#d9ead3' : '#fff3bf');
     }
   }
+}
+
+function readHandedOut(ss) {
+  var marks = {};
+  var sheet = ss.getSheetByName('Codes');
+  if (!sheet || sheet.getLastRow() < 2) return marks;
+  var values = sheet.getDataRange().getValues();
+  var header = values[0].map(function (c) { return String(c); });
+  var codeCol = header.indexOf('code');
+  var markCol = header.indexOf('handed_out');
+  if (codeCol === -1 || markCol === -1) return marks;
+  for (var r = 1; r < values.length; r++) {
+    var code = String(values[r][codeCol] || '').trim().toUpperCase();
+    var raw = String(values[r][markCol] || '').trim().toUpperCase();
+    if (!code) continue;
+    if (raw === 'O' || raw === 'X') marks[code] = raw;
+  }
+  return marks;
 }
 
 function readSession(ss, sessionId) {
