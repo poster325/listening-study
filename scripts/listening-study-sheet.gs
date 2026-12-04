@@ -8,9 +8,11 @@
  * screen because a personal script is not reviewed by Google.
  */
 var TOKEN = 'lst_9k3mQ7wP2nX8vR4tL6hJ';
+var SCRIPT = 'handed-out';
 
 function doGet() {
-  return out({ ok: true, sheetUrl: SpreadsheetApp.getActive().getUrl() });
+  var ss = SpreadsheetApp.getActive();
+  return out({ ok: true, script: SCRIPT, sheetUrl: ss.getUrl(), headers: headerRow(ss) });
 }
 
 function doPost(e) {
@@ -22,9 +24,10 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActive();
     if (!ss) return out({ ok: false, error: 'Bind this script to the spreadsheet.' });
     if (body.action === 'save') return out(saveSession(ss, body));
+    if (body.action === 'headers') return out({ ok: true, script: SCRIPT, headers: headerRow(ss) });
     if (body.action === 'codes') {
       writeCodes(ss, body.codes);
-      return out({ ok: true, sheetUrl: ss.getUrl() });
+      return out({ ok: true, script: SCRIPT, sheetUrl: ss.getUrl(), headers: headerRow(ss) });
     }
     if (body.action === 'load') return out({ ok: true, storage: 'ready', sheetUrl: ss.getUrl(), sessions: loadSessions(ss) });
     if (body.action === 'delete') return out(deleteMode(ss, body.mode, body.codes));
@@ -97,6 +100,11 @@ function writeCodes(ss, roster) {
   var marks = readHandedOut(ss);
   var extra = ['status', 'handed_out', 'session_id', 'started_at', 'completed_at'];
   var columns = roster.columns.slice();
+  var codeAt = columns.indexOf('code');
+  if (columns.indexOf('handed_out') === -1) {
+    if (codeAt === -1) columns.push('handed_out');
+    else columns.splice(codeAt + 1, 0, 'handed_out');
+  }
   extra.forEach(function (name) {
     if (columns.indexOf(name) === -1) columns.push(name);
   });
@@ -135,10 +143,20 @@ function writeTable(ss, name, columns, rows) {
     var rule = SpreadsheetApp.newDataValidation().requireValueInList(['O', 'X'], true).setAllowInvalid(false).build();
     var markRange = sheet.getRange(2, mark + 1, rows.length, 1);
     markRange.setDataValidation(rule);
+    sheet.getRange(1, mark + 1).setNote('O = you gave this code out. X = not yet.');
+    sheet.setColumnWidth(mark + 1, 120);
     for (var r = 0; r < rows.length; r++) {
       sheet.getRange(r + 2, mark + 1).setBackground(rows[r][mark] === 'O' ? '#d9ead3' : '#fff3bf');
     }
   }
+}
+
+function headerRow(ss) {
+  var sheet = ss.getSheetByName('Codes');
+  if (!sheet || sheet.getLastColumn() < 1) return [];
+  return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function (cell) {
+    return String(cell);
+  });
 }
 
 function readHandedOut(ss) {
