@@ -318,7 +318,7 @@ function AssignmentPlan({ sessions }: { sessions: Session[] }) {
       }
     >
       <p className="text-sm leading-relaxed text-muted">
-        {SCHEDULE.length} personal keys, {perGroup} in each group, seed {STUDY.assignment.seed}. Each block of 16 is one full set of the four groups and four song sequences. Hand the codes out in issue order: inside a block that order is mixed, so the next person is not simply the next group. Each person types the code on the opening screen. Listening order is the reverse of the first-impressions order, which counterbalances sequence. Stopping after key 16, 32, or 48 leaves 4, 8, or 12 people in each group. Reissue an unused key to the next person. Keep this plan on the researcher screen.
+        {SCHEDULE.length} personal keys, {perGroup} in each group, seed {STUDY.assignment.seed}. Each block of 16 is one full set of the four groups and four song sequences. Hand the codes out in issue order: inside a block that order is mixed, so the next person is not simply the next group. Each person types the code on the opening screen. Listening uses the same song order as first impressions. Stopping after key 16, 32, or 48 leaves 4, 8, or 12 people in each group. Reissue an unused key to the next person. Keep this plan on the researcher screen.
       </p>
 
       <div className="mt-4 flex flex-wrap items-end gap-3">

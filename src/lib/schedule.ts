@@ -21,7 +21,7 @@ export interface ScheduleSlot {
   /** 1 metal+tag, 2 tags only + metal, 3 metal+tag + non-metal, 4 tags only + non-metal. */
   group?: 1 | 2 | 3 | 4;
   recordingGroup?: RecordingGroupId;
-  /** 1–4. The same id is the same first-impressions sequence, and its reversed listening sequence. */
+  /** 1–4. The same id is the same song order in both phases. */
   sequenceId?: 1 | 2 | 3 | 4;
 }
 
@@ -127,9 +127,8 @@ export function tagConditionLabel(condition: ConditionId): string {
  * for every Latin-square sequence. Inside a block, issue order is a seeded
  * shuffle, so arriving people are not taken from one group and then the next.
  * Stopping after 16, 32, or 48 keys leaves 4, 8, or 12 people in each group.
- * Listening order is the reverse of the first-impressions order: a
- * counterbalance, not a second independent draw. The same square is used in
- * every group.
+ * Listening uses the same song order as first impressions. The same square
+ * is used in every group.
  */
 export function buildGroupSchedule(opts: { seed: number; waves?: number }): ScheduleSlot[] {
   const waves = opts.waves ?? 3;
@@ -163,7 +162,7 @@ export function buildGroupSchedule(opts: { seed: number; waves?: number }): Sche
           code: '',
           condition: g.condition,
           preOrder,
-          listenOrder: [...preOrder].reverse(),
+          listenOrder: [...preOrder],
         });
       }
     }

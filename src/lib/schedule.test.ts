@@ -90,14 +90,14 @@ describe('grouped keys (three blocks of 16)', () => {
     }
   });
 
-  it('counterbalances listening order as the reverse, and each song precedes each other song once', () => {
+  it('uses the same song order for listening and first impressions, and each song precedes each other song once', () => {
     const expected = new Set<string>();
     for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) expected.add(`${a}>${b}`);
     for (const group of [1, 2, 3, 4] as const) {
       const rows = keys.filter((s) => s.group === group && s.wave === 1);
       const seen = new Set<string>();
       for (const row of rows) {
-        expect(row.listenOrder).toEqual([...row.preOrder].reverse());
+        expect(row.listenOrder).toEqual(row.preOrder);
         for (let i = 0; i < row.preOrder.length - 1; i++) seen.add(`${row.preOrder[i]}>${row.preOrder[i + 1]}`);
       }
       expect(seen).toEqual(expected);
