@@ -13,6 +13,7 @@ export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [source, setSource] = useState<'server' | 'device'>('server');
   const [storage, setStorage] = useState<'ready' | 'unavailable'>('ready');
+  const [sheetUrl, setSheetUrl] = useState('');
   const [includeDemo, setIncludeDemo] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -21,6 +22,7 @@ export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
       if (remote.ok) {
         setSource('server');
         setStorage(remote.storage);
+        setSheetUrl(remote.sheetUrl);
         setSessions(remote.sessions);
         return;
       }
@@ -115,9 +117,20 @@ export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
         <div className="rounded-lg border border-line bg-surface p-4 text-sm leading-relaxed text-muted">
           {source === 'server' ? (
             storage === 'ready' ? (
-              <>Showing the study record. Recordings CSV is one row per person and song. Sessions CSV is one row per person.</>
+              <>
+                Each response is added to the Google Sheet, one row per person and one row per song.
+                {sheetUrl && (
+                  <>
+                    {' '}
+                    <a className="text-white underline" href={sheetUrl} target="_blank" rel="noreferrer">
+                      Open the spreadsheet
+                    </a>
+                    .
+                  </>
+                )}
+              </>
             ) : (
-              <>The researcher key is accepted. This host is not storing responses yet, so the list stays empty until storage is connected.</>
+              <>The researcher key is accepted. The Google Sheet is not connected yet, so responses stay in the participant’s browser.</>
             )
           ) : (
             <>The study server is not reachable, so this list is only what is stored in this browser.</>

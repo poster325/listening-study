@@ -36,8 +36,13 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
         if (next.status === 'completed') await store.submit(next);
         else await store.save(next);
         const uploaded = await uploadSession(next);
-        if (uploaded === 'failed') console.warn('Study server did not store this session.');
-        setSaveError(null);
+        if (uploaded === 'failed' && next.status === 'completed') {
+          setSaveError('Your responses were kept in this browser, but they could not be added to the study spreadsheet. Keep this page open and contact the research team.');
+        } else if (uploaded === 'failed') {
+          console.warn('Study server did not store this session.');
+        } else {
+          setSaveError(null);
+        }
       })
       .catch((err) => {
         if (err instanceof DuplicateSubmissionError) return;

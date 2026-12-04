@@ -40,7 +40,7 @@ export async function uploadSession(session: Session): Promise<'ok' | 'duplicate
       method: 'POST',
       headers: headers(),
       body: JSON.stringify(session),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(20000),
     });
     if (res.status === 409) return 'duplicate';
     if (!res.ok) return 'failed';
@@ -52,13 +52,18 @@ export async function uploadSession(session: Session): Promise<'ok' | 'duplicate
 
 export async function fetchRemoteSessions(
   key: string,
-): Promise<{ ok: true; sessions: Session[]; storage: 'ready' | 'unavailable' } | { ok: false; reason: 'rejected' | 'offline' }> {
+): Promise<{ ok: true; sessions: Session[]; storage: 'ready' | 'unavailable'; sheetUrl: string } | { ok: false; reason: 'rejected' | 'offline' }> {
   try {
-    const res = await fetch('/api/sessions', { headers: headers(key), signal: AbortSignal.timeout(8000) });
+    const res = await fetch('/api/sessions', { headers: headers(key), signal: AbortSignal.timeout(20000) });
     if (res.status === 401) return { ok: false, reason: 'rejected' };
     if (!res.ok) return { ok: false, reason: 'offline' };
-    const body = (await res.json()) as { sessions?: Session[]; storage?: 'ready' | 'unavailable' };
-    return { ok: true, sessions: body.sessions ?? [], storage: body.storage === 'unavailable' ? 'unavailable' : 'ready' };
+    const body = (await res.json()) as { sessions?: Session[]; storage?: 'ready' | 'unavailable'; sheetUrl?: string };
+    return {
+      ok: true,
+      sessions: body.sessions ?? [],
+      storage: body.storage === 'unavailable' ? 'unavailable' : 'ready',
+      sheetUrl: body.sheetUrl ?? '',
+    };
   } catch {
     return { ok: false, reason: 'offline' };
   }

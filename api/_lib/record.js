@@ -1,3 +1,5 @@
+const sheets = require('./sheets');
+
 const PREFIX = 'sessions/';
 const SAFE_ID = /^[A-Za-z0-9_-]{8,80}$/;
 const TAG_SEP = ' | ';
@@ -39,7 +41,38 @@ async function readOne(pathname) {
   }
 }
 
+function cell(value) {
+  if (value == null) return '';
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
+  const text = String(value);
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+function pack(columns, rows) {
+  return { columns, rows: rows.map((row) => columns.map((c) => cell(row[c]))) };
+}
+
+const RESPONSE_BASE = [
+  'session_id', 'mode', 'assignment_code', 'group', 'recording_group', 'session_status',
+  'phase_reached', 'session_created_at', 'session_completed_at', 'pre_order', 'listen_order',
+];
+
+function responsePack(sessions) {
+  const rows = sessionRows(sessions);
+  const extra = [];
+  for (const row of rows) {
+    for (const key of Object.keys(row)) {
+      if (!RESPONSE_BASE.includes(key) && !extra.includes(key)) extra.push(key);
+    }
+  }
+  return pack(RESPONSE_BASE.concat(extra), rows);
+}
+
 async function loadRecord() {
+  if (sheets.configured()) {
+    const data = await sheets.load();
+    return { sessions: data.sessions, storage: 'ready', sheetUrl: data.sheetUrl };
+  }
   try {
     const { list } = await blobApi();
     const sessions = [];
@@ -65,6 +98,18 @@ async function saveToRecord(session) {
     return { status: 400, body: { ok: false, error: 'Session is missing an id or its recordings.' } };
   }
   if (!SAFE_ID.test(session.sessionId)) return { status: 400, body: { ok: false, error: 'Unusable session id.' } };
+  if (sheets.configured()) {
+    try {
+      const result = await sheets.save(session, {
+        response: responsePack([session]),
+        recordings: pack(RATINGS_COLUMNS, ratingsRows([session])),
+      });
+      return { status: result.result === 'duplicate' ? 409 : 200, body: { ok: true, result: result.result, sheetUrl: result.sheetUrl } };
+    } catch (err) {
+      console.error(err);
+      return { status: 503, body: { ok: false, storage: 'unavailable' } };
+    }
+  }
   try {
     const path = `${PREFIX}${session.sessionId}.json`;
     const existing = await readOne(path);
@@ -84,6 +129,14 @@ async function saveToRecord(session) {
 }
 
 async function deleteFromRecord(mode) {
+  if (sheets.configured()) {
+    try {
+      return { status: 200, body: { ok: true, removed: await sheets.remove(mode) } };
+    } catch (err) {
+      console.error(err);
+      return { status: 503, body: { ok: false, storage: 'unavailable' } };
+    }
+  }
   const { sessions, storage } = await loadRecord();
   if (storage === 'unavailable') return { status: 503, body: { ok: false, storage: 'unavailable' } };
   const remove = sessions.filter((s) => s.mode === mode);
