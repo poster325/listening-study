@@ -37,7 +37,7 @@ export function ResearcherGate({ onUnlock }: { onUnlock: (key: string) => void }
                 onUnlock(next);
                 return;
               }
-              setError(result === 'rejected' ? 'That key is not recognised.' : 'The study server is not running. Start it, then try again.');
+              setError(result === 'rejected' ? 'That key is not recognised.' : 'The key could not be checked. Try again in a moment.');
             }}
           >
             <label className="block text-sm font-medium" htmlFor="researcher-key">
