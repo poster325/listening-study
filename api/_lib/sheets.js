@@ -5,7 +5,7 @@
  * written to a spreadsheet.
  */
 const TOKEN = 'lst_9k3mQ7wP2nX8vR4tL6hJ';
-const WEBHOOK = process.env.SHEETS_WEBHOOK_URL?.trim() || '';
+const WEBHOOK = process.env.SHEETS_WEBHOOK_URL?.trim() || 'https://script.google.com/macros/s/AKfycbzQEiPhnZOEW1GxC5HkxV0EJDOF_Y1VrwwA6lwc45JFNOq4CCQxVCHKUayPjZYWEz8DuQ/exec';
 
 function configured() {
   return WEBHOOK.length > 0;

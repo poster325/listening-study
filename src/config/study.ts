@@ -89,7 +89,7 @@ export const STUDY = {
       'Taking part is voluntary. You can stop at any time by closing this page.',
       'No names or email addresses are collected. Your responses are stored under a random session code.',
       'This study is run by the research team that gave you this code. Contact them if you have a question.',
-      'Your responses stay in this browser under your session code. They are not uploaded to a server. The research team can export them from this browser.',
+      'Your responses are added to a spreadsheet held by the research team. A copy also stays in this browser so you can finish if the page reloads.',
     ],
     ageConfirmation: 'I am 18 years of age or older.',
     consentCheckbox: 'I have read the information above and agree to take part.',

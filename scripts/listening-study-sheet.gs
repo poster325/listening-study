@@ -3,9 +3,9 @@
  * Deploy → New deployment → Web app → Execute as Me → Who has access: Anyone.
  * Paste the web app URL (ends in /exec) into api/_lib/sheets.js as WEBHOOK.
  *
- * The sheet then works like a Google Form: one Responses row per person,
- * and one Recordings row per person and song. The full session is kept in
- * the owner's Drive so the manager can reload it.
+ * This script only reads and writes the spreadsheet it is bound to.
+ * It does not use Google Drive. Google still shows an "unverified app"
+ * screen because a personal script is not reviewed by Google.
  */
 var TOKEN = 'lst_9k3mQ7wP2nX8vR4tL6hJ';
 
@@ -22,7 +22,7 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActive();
     if (!ss) return out({ ok: false, error: 'Bind this script to the spreadsheet.' });
     if (body.action === 'save') return out(saveSession(ss, body));
-    if (body.action === 'load') return out({ ok: true, storage: 'ready', sheetUrl: ss.getUrl(), sessions: loadSessions() });
+    if (body.action === 'load') return out({ ok: true, storage: 'ready', sheetUrl: ss.getUrl(), sessions: loadSessions(ss) });
     if (body.action === 'delete') return out(deleteMode(ss, body.mode));
     return out({ ok: false, error: 'Unknown action.' });
   } catch (err) {
@@ -39,26 +39,25 @@ function out(obj) {
 function saveSession(ss, body) {
   var session = body.session;
   if (!session || !session.sessionId) return { ok: false, error: 'Missing session.' };
-  var existing = readFile(session.sessionId);
+  var existing = readSession(ss, session.sessionId);
   if (existing && existing.status === 'completed') return { ok: true, result: 'duplicate' };
-  writeFile(session);
+  writeSession(ss, session);
   upsert(sheetNamed(ss, 'Responses'), body.response.columns, body.response.rows, session.sessionId);
   upsert(sheetNamed(ss, 'Recordings'), body.recordings.columns, body.recordings.rows, session.sessionId);
   return { ok: true, result: 'saved', sheetUrl: ss.getUrl() };
 }
 
-function loadSessions() {
+function loadSessions(ss) {
+  if (!ss) ss = SpreadsheetApp.getActive();
   var sessions = [];
-  var files = folder().getFiles();
-  while (files.hasNext()) {
-    var file = files.next();
-    if (!/\.json$/.test(file.getName())) continue;
+  var groups = rawGroups(ss);
+  Object.keys(groups).forEach(function (id) {
     try {
-      sessions.push(JSON.parse(file.getBlob().getDataAsString()));
+      sessions.push(JSON.parse(groups[id].join('')));
     } catch (err) {
-      /* skip a damaged file */
+      /* skip a damaged row */
     }
-  }
+  });
   sessions.sort(function (a, b) {
     return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
   });
@@ -67,53 +66,79 @@ function loadSessions() {
 
 function deleteMode(ss, mode) {
   var removed = 0;
-  var files = folder().getFiles();
   var ids = {};
-  while (files.hasNext()) {
-    var file = files.next();
-    if (!/\.json$/.test(file.getName())) continue;
-    try {
-      var session = JSON.parse(file.getBlob().getDataAsString());
-      if (session.mode !== mode) continue;
-      ids[session.sessionId] = true;
-      file.setTrashed(true);
-      removed++;
-    } catch (err) {
-      /* skip */
-    }
-  }
+  loadSessions(ss).forEach(function (session) {
+    if (session.mode !== mode) return;
+    ids[session.sessionId] = true;
+    removed++;
+  });
+  dropRaw(ss, ids);
   dropIds(sheetNamed(ss, 'Responses'), ids);
   dropIds(sheetNamed(ss, 'Recordings'), ids);
   return { ok: true, removed: removed };
 }
 
-function folder() {
-  var props = PropertiesService.getScriptProperties();
-  var id = props.getProperty('folderId');
-  if (id) {
-    try {
-      return DriveApp.getFolderById(id);
-    } catch (err) {
-      /* folder was deleted */
-    }
+function readSession(ss, sessionId) {
+  var groups = rawGroups(ss);
+  if (!groups[sessionId]) return null;
+  try {
+    return JSON.parse(groups[sessionId].join(''));
+  } catch (err) {
+    return null;
   }
-  var created = DriveApp.createFolder('Listening study sessions');
-  props.setProperty('folderId', created.getId());
-  return created;
 }
 
-function readFile(sessionId) {
-  var found = folder().getFilesByName(sessionId + '.json');
-  if (!found.hasNext()) return null;
-  return JSON.parse(found.next().getBlob().getDataAsString());
-}
-
-function writeFile(session) {
-  var name = session.sessionId + '.json';
-  var found = folder().getFilesByName(name);
+function writeSession(ss, session) {
+  var sheet = rawSheet(ss);
   var json = JSON.stringify(session);
-  if (found.hasNext()) found.next().setContent(json);
-  else folder().createFile(name, json, MimeType.JSON);
+  var parts = [];
+  for (var i = 0; i < json.length; i += 40000) parts.push(json.substring(i, i + 40000));
+  var values = sheet.getLastRow() ? sheet.getDataRange().getValues() : [['session_id', 'part', 'text']];
+  var kept = [values[0][0] ? values[0] : ['session_id', 'part', 'text']];
+  if (String(kept[0][0]) !== 'session_id') kept = [['session_id', 'part', 'text']];
+  for (var r = 1; r < values.length; r++) {
+    if (String(values[r][0] || '') === session.sessionId) continue;
+    kept.push([String(values[r][0] || ''), String(values[r][1] || ''), String(values[r][2] || '')]);
+  }
+  parts.forEach(function (part, index) {
+    kept.push([session.sessionId, String(index), part]);
+  });
+  sheet.clear();
+  sheet.getRange(1, 1, kept.length, 3).setValues(kept);
+  sheet.hideSheet();
+}
+
+function rawGroups(ss) {
+  var sheet = ss.getSheetByName('Raw');
+  var groups = {};
+  if (!sheet || sheet.getLastRow() < 2) return groups;
+  var values = sheet.getDataRange().getValues();
+  for (var r = 1; r < values.length; r++) {
+    var id = String(values[r][0] || '');
+    if (!id) continue;
+    var part = Number(values[r][1] || 0);
+    if (!groups[id]) groups[id] = [];
+    groups[id][part] = String(values[r][2] || '');
+  }
+  return groups;
+}
+
+function dropRaw(ss, ids) {
+  var sheet = ss.getSheetByName('Raw');
+  if (!sheet || !sheet.getLastRow()) return;
+  var values = sheet.getDataRange().getValues();
+  var kept = [['session_id', 'part', 'text']];
+  for (var r = 1; r < values.length; r++) {
+    if (ids[String(values[r][0] || '')]) continue;
+    kept.push([String(values[r][0] || ''), String(values[r][1] || ''), String(values[r][2] || '')]);
+  }
+  sheet.clear();
+  sheet.getRange(1, 1, kept.length, 3).setValues(kept);
+  sheet.hideSheet();
+}
+
+function rawSheet(ss) {
+  return sheetNamed(ss, 'Raw');
 }
 
 function sheetNamed(ss, name) {
