@@ -12,6 +12,7 @@ import type { ConditionId, Session, StimulusConfig } from '../lib/types';
 export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [source, setSource] = useState<'server' | 'device'>('server');
+  const [storage, setStorage] = useState<'ready' | 'unavailable'>('ready');
   const [includeDemo, setIncludeDemo] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -19,6 +20,7 @@ export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
     return fetchRemoteSessions(researcherKey).then(async (remote) => {
       if (remote.ok) {
         setSource('server');
+        setStorage(remote.storage);
         setSessions(remote.sessions);
         return;
       }
@@ -112,12 +114,13 @@ export function ResearcherApp({ researcherKey }: { researcherKey: string }) {
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-8">
         <div className="rounded-lg border border-line bg-surface p-4 text-sm leading-relaxed text-muted">
           {source === 'server' ? (
-            <>
-              Showing the study record. Each save rewrites <code className="text-white">data/recordings.csv</code> (one row per person and song) and{' '}
-              <code className="text-white">data/sessions.csv</code> (one row per person) on the computer running the server.
-            </>
+            storage === 'ready' ? (
+              <>Showing the study record. Recordings CSV is one row per person and song. Sessions CSV is one row per person.</>
+            ) : (
+              <>The researcher key is accepted. This host is not storing responses yet, so the list stays empty until storage is connected.</>
+            )
           ) : (
-            <>The study server is not reachable, so this list is only what is stored in this browser. Start the server and refresh to see every participant.</>
+            <>The study server is not reachable, so this list is only what is stored in this browser.</>
           )}
           {!storageIsPersistent && ' Browser storage is unavailable here, so a local copy will not persist.'}
         </div>

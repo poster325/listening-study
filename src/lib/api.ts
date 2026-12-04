@@ -50,13 +50,15 @@ export async function uploadSession(session: Session): Promise<'ok' | 'duplicate
   }
 }
 
-export async function fetchRemoteSessions(key: string): Promise<{ ok: true; sessions: Session[] } | { ok: false; reason: 'rejected' | 'offline' }> {
+export async function fetchRemoteSessions(
+  key: string,
+): Promise<{ ok: true; sessions: Session[]; storage: 'ready' | 'unavailable' } | { ok: false; reason: 'rejected' | 'offline' }> {
   try {
     const res = await fetch('/api/sessions', { headers: headers(key), signal: AbortSignal.timeout(8000) });
     if (res.status === 401) return { ok: false, reason: 'rejected' };
     if (!res.ok) return { ok: false, reason: 'offline' };
-    const body = (await res.json()) as { sessions?: Session[] };
-    return { ok: true, sessions: body.sessions ?? [] };
+    const body = (await res.json()) as { sessions?: Session[]; storage?: 'ready' | 'unavailable' };
+    return { ok: true, sessions: body.sessions ?? [], storage: body.storage === 'unavailable' ? 'unavailable' : 'ready' };
   } catch {
     return { ok: false, reason: 'offline' };
   }

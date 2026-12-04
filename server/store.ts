@@ -1,4 +1,5 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { keyMatches as keysMatch, researcherKey } from '../src/lib/researcherAuth';
 import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { STUDY } from '../src/config/study';
@@ -96,8 +97,7 @@ function newResearcherKey() {
 }
 
 export async function loadResearcherKey(root: string): Promise<string> {
-  const fromEnv = process.env.RESEARCHER_KEY?.trim();
-  if (fromEnv) return fromEnv;
+  if (process.env.RESEARCHER_KEY?.trim()) return researcherKey();
   await mkdir(root, { recursive: true });
   const file = path.join(root, 'researcher-key.txt');
   try {
@@ -112,9 +112,5 @@ export async function loadResearcherKey(root: string): Promise<string> {
 }
 
 export function keyMatches(expected: string, given: string | undefined): boolean {
-  if (!given) return false;
-  const a = Buffer.from(expected);
-  const b = Buffer.from(given.trim());
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
+  return keysMatch(expected, given);
 }
