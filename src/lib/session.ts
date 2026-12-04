@@ -29,6 +29,7 @@ export interface CreateSessionInput {
   studyId: string;
   configVersion: string;
   configHash: string;
+  stimulusSetVersion?: string | null;
   stimuli: readonly StimulusConfig[];
   conditions: Record<ConditionId, ConditionDef>;
   extraTagPosition: 'first' | 'last';
@@ -107,6 +108,7 @@ export function createSession(input: CreateSessionInput): Session {
     studyId: input.studyId,
     configVersion: input.configVersion,
     configHash: input.configHash,
+    stimulusSetVersion: input.stimulusSetVersion ?? null,
     condition,
     conditionLabel: def.label,
     status: 'in_progress',

@@ -216,8 +216,7 @@ export function ResearcherApp() {
 
         <Section title="Demo mode">
           <p className="mb-3 text-sm text-muted">
-            Opens the participant flow with placeholder tags and generated tones ({'≈'}8 s excerpts). Demo sessions are stored separately and never mixed into
-            live sessions.
+            Opens the participant flow with the four enabled clips. Demo sessions are stored separately and left out of live exports unless you include them.
           </p>
           <div className="flex flex-wrap gap-3">
             <Button variant="secondary" onClick={() => openDemo('A')}>

@@ -1,9 +1,8 @@
 /**
  * STUDY CONFIGURATION — all participant-facing wording and response options.
  *
- * The post-study questionnaire (`background`) is `post_study_v2`. Consent and
- * debrief may still contain "[EDIT" placeholders; live sessions stay blocked
- * until every placeholder is replaced.
+ * The post-study questionnaire (`background`) is `post_study_v2`.
+ * Accepted audio is `accepted_stimuli_v2_2026-12-04` (see `src/config/stimuli.ts`).
  *
  * Changing wording or options changes the config hash recorded with each
  * session. Bump `version` whenever you change anything that affects data.
@@ -20,10 +19,16 @@ function scale7(low: string, high: string): ScaleOption[] {
 
 export const STUDY = {
   studyId: 'metal-label-willingness',
-  version: '0.2.0-draft',
+  version: '0.3.0-draft',
+
+  /** Accepted clip set copied into public/audio. Recorded with each live session. */
+  stimulusSetVersion: 'accepted_stimuli_v2_2026-12-04',
 
   /** Number of recordings each participant evaluates. */
   tracksPerParticipant: 4,
+
+  /** Descriptive tags stored on each live stimulus. The condition tag is added separately. */
+  descriptiveTagCount: 2,
 
   /** Short name shown in the participant header. Avoid hinting at the hypothesis. */
   participantTitle: 'Listening Study',
@@ -82,8 +87,8 @@ export const STUDY = {
     consentText: [
       'Taking part is voluntary. You can stop at any time by closing this page.',
       'No names or email addresses are collected. Your responses are stored under a random session code.',
-      '[EDIT: describe who is running the study and how to contact them.]',
-      '[EDIT: describe how responses will be stored, used and for how long, as approved for this study.]',
+      'This study is run by the research team that gave you this link. Contact them if you have a question.',
+      'Your responses stay in this browser under your session code. They are not uploaded to a server. The research team can export them from this browser.',
     ],
     ageConfirmation: 'I am 18 years of age or older.',
     consentCheckbox: 'I have read the information above and agree to take part.',
@@ -309,7 +314,7 @@ export const STUDY = {
     debrief: [
       'This study looks at whether a genre label shown next to unfamiliar music changes how willing people are to listen to it. Some participants saw the tag “Metal” alongside the other tags; others did not. The music was the same for everyone.',
       'We did not mention this at the start because knowing it could have changed your answers.',
-      '[EDIT: add contact details and what participants can do if they want their responses withdrawn.]',
+      'If you want your responses withdrawn, contact the person who invited you and quote your session code.',
     ],
     alreadyCompleted: 'This session has already been submitted. Thank you for taking part.',
   },

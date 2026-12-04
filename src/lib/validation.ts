@@ -29,7 +29,7 @@ export interface StimulusValidation {
 
 export function validateStimuli(
   candidates: readonly StimulusConfig[],
-  opts: { required: number; conditionTags: string[]; allowGenerated: boolean },
+  opts: { required: number; conditionTags: string[]; allowGenerated: boolean; descriptiveTagCount?: number },
 ): StimulusValidation {
   const errors: string[] = [];
   const perStimulus: Record<string, string[]> = {};
@@ -54,11 +54,12 @@ export function validateStimuli(
       else if (seenAudio.has(s.audioUrl.trim())) issues.push('Audio source is used by another enabled stimulus.');
       seenAudio.add(s.audioUrl.trim());
 
-      if (!Array.isArray(s.descriptiveTags) || s.descriptiveTags.length !== 3) {
-        issues.push('Exactly three descriptive tags are required.');
+      const tagCount = opts.descriptiveTagCount ?? 3;
+      if (!Array.isArray(s.descriptiveTags) || s.descriptiveTags.length !== tagCount) {
+        issues.push(`Exactly ${tagCount} descriptive tags are required.`);
       } else {
         const tags = s.descriptiveTags.map((t) => t.trim());
-        if (tags.some((t) => !t)) issues.push('All three descriptive tags must be nonempty.');
+        if (tags.some((t) => !t)) issues.push(`All ${tagCount} descriptive tags must be nonempty.`);
         else if (new Set(tags.map((t) => t.toLowerCase())).size !== tags.length) issues.push('Descriptive tags must be distinct.');
         if (tags.some((t) => conditionTagsLower.includes(t.toLowerCase()))) {
           issues.push('Descriptive tags must not include the condition tag; it is added automatically.');

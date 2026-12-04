@@ -4,7 +4,7 @@ import { Shell } from '../components/Shell';
 import { Button, Card, Spinner } from '../components/ui';
 import { shuffleSpecs } from '../lib/questionnaire';
 import { cryptoRng, newSessionId } from '../lib/random';
-import { SCHEDULE, configHash, liveReadiness, stimuliForMode, store, validateMode } from '../lib/runtime';
+import { SCHEDULE, configHash, isStaleDemoSession, liveReadiness, stimuliForMode, store, validateMode } from '../lib/runtime';
 import { findSlot, normalizeCode } from '../lib/schedule';
 import { createSession, markResumed, type AssignmentInput } from '../lib/session';
 import { DuplicateSubmissionError } from '../lib/storage';
@@ -51,6 +51,11 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
       let s = await store.loadActive(mode);
       // A new personal link on a device whose previous participant has finished starts afresh.
       if (s?.status === 'completed' && code && s.assignment?.code !== normalizeCode(code)) {
+        await store.setActive(mode, null);
+        s = null;
+      }
+      // Demo progress is saved in this browser. Drop a session that still has the old placeholder clips.
+      if (s && isStaleDemoSession(s)) {
         await store.setActive(mode, null);
         s = null;
       }
@@ -118,6 +123,7 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
       userAgent: navigator.userAgent,
       questionnaireVersion: STUDY.background.questionnaireVersion,
       shuffleInputs: shuffleSpecs(STUDY.background.sections),
+      stimulusSetVersion: STUDY.stimulusSetVersion,
     });
     sessionRef.current = s;
     setSession(s);
@@ -215,7 +221,7 @@ function DemoBanner({ session }: { session: Session | null }) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-amber-400 px-4 py-2 text-center text-[13px] font-semibold text-black">
       <span>
-        DEMO MODE — placeholder tags and generated tones, not research material. Data is marked as demo.
+        DEMO MODE — same clips as the live study. Responses are marked as demo and kept separate.
         {session && ` Condition ${session.condition} (${session.conditionLabel})${session.assignment?.slot ? `, slot ${session.assignment.slot}` : ''}.`}
       </span>
       <Button variant="ghost" className="min-h-7 rounded-full bg-black/10 px-3 py-0 text-[12px] !text-black hover:bg-black/20" onClick={restart}>

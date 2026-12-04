@@ -4,6 +4,7 @@ import { DEMO_STIMULI } from '../config/demo';
 import { STUDY } from '../config/study';
 import { addInterval, coveredSeconds } from './coverage';
 import type { StimulusConfig } from './types';
+import { configHash, isStaleDemoSession } from './runtime';
 import { audioSourceIssue, findPlaceholders, validateStimuli } from './validation';
 
 const opts = { required: 4, conditionTags: ['Metal'], allowGenerated: false };
@@ -13,10 +14,17 @@ function valid(n: number): StimulusConfig {
 }
 
 describe('stimulus validation', () => {
-  it('blocks the shipped placeholder configuration', () => {
-    const v = validateStimuli(STIMULUS_CANDIDATES, opts);
-    expect(v.ok).toBe(false);
-    expect(v.enabled).toHaveLength(0);
+  it('accepts the eight accepted clips with four enabled', () => {
+    expect(STIMULUS_CANDIDATES.map((s) => s.id)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S09', 'S10']);
+    expect(STIMULUS_CANDIDATES.filter((s) => s.enabled).map((s) => s.id)).toEqual(['S01', 'S04', 'S05', 'S10']);
+    const v = validateStimuli(STIMULUS_CANDIDATES, { ...opts, descriptiveTagCount: STUDY.descriptiveTagCount });
+    expect(v.ok).toBe(true);
+    expect(v.enabled).toHaveLength(4);
+    for (const s of STIMULUS_CANDIDATES) {
+      expect(s.audioUrl).toBe(`audio/${s.id}.mp3`);
+      expect(s.descriptiveTags).toHaveLength(2);
+      expect(s.descriptiveTags.map((t) => t.toLowerCase())).not.toContain('metal');
+    }
   });
 
   it('accepts exactly four complete stimuli among six candidates', () => {
@@ -42,9 +50,28 @@ describe('stimulus validation', () => {
     expect(validateStimuli([1, 2, 3, 4, 5].map(valid), opts).ok).toBe(false);
   });
 
-  it('accepts demo content only when generated audio is allowed', () => {
-    expect(validateStimuli(DEMO_STIMULI, opts).ok).toBe(false);
-    expect(validateStimuli(DEMO_STIMULI, { ...opts, allowGenerated: true }).ok).toBe(true);
+  it('uses the four enabled clips for demo playback', () => {
+    expect(DEMO_STIMULI.map((s) => s.id)).toEqual(['S01', 'S04', 'S05', 'S10']);
+    expect(DEMO_STIMULI.every((s) => s.audioUrl.endsWith('.mp3'))).toBe(true);
+    expect(validateStimuli(DEMO_STIMULI, { ...opts, descriptiveTagCount: 2 }).ok).toBe(true);
+    expect(validateStimuli(DEMO_STIMULI, { ...opts, allowGenerated: true, descriptiveTagCount: 2 }).ok).toBe(true);
+  });
+
+  it('discards a demo session that still has placeholder clips', () => {
+    const current = {
+      mode: 'demo' as const,
+      configHash: configHash('demo'),
+      stimuli: DEMO_STIMULI.map((s) => ({ audioUrl: s.audioUrl, descriptiveTags: [...s.descriptiveTags] })),
+    };
+    expect(isStaleDemoSession(current)).toBe(false);
+    expect(isStaleDemoSession({ ...current, configHash: 'old' })).toBe(true);
+    expect(
+      isStaleDemoSession({
+        ...current,
+        stimuli: [{ audioUrl: 'generated:demo-1', descriptiveTags: ['Placeholder 1a', 'Placeholder 1b'] }],
+      }),
+    ).toBe(true);
+    expect(isStaleDemoSession({ ...current, mode: 'live' })).toBe(false);
   });
 
   it('accepts common audio sources', () => {
@@ -54,8 +81,8 @@ describe('stimulus validation', () => {
   });
 
   it('flags unreplaced consent/debrief placeholders', () => {
-    expect(findPlaceholders(STUDY).length).toBeGreaterThan(0);
-    expect(findPlaceholders({ a: ['ok', 'also ok'] })).toEqual([]);
+    expect(findPlaceholders(STUDY)).toEqual([]);
+    expect(findPlaceholders({ a: ['ok', '[EDIT: x]'] })).toEqual(['a[1]']);
   });
 });
 

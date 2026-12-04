@@ -157,6 +157,8 @@ export interface Session {
   studyId: string;
   configVersion: string;
   configHash: string;
+  /** Accepted audio set recorded with the session. */
+  stimulusSetVersion: string | null;
   condition: ConditionId;
   conditionLabel: string;
   status: SessionStatus;

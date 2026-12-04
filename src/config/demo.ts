@@ -1,20 +1,14 @@
 /**
- * DEMO MODE CONTENT — for testing the interface only.
+ * DEMO MODE — the same four enabled clips as a live session.
  *
- * Tags are deliberately generic placeholders and the audio is a synthesized
- * tone pattern generated in the browser. None of this is research material,
- * and it is never substituted into live sessions.
+ * Sessions are stored with mode = demo and are left out of live exports
+ * unless the researcher includes them. The sound check still uses a
+ * generated tone.
  */
+import { STIMULUS_CANDIDATES } from './stimuli';
 import type { StimulusConfig } from '../lib/types';
 
-/** Demo excerpts are short so the whole flow can be clicked through quickly. */
+/** Length of the generated sound-check tone. Study clips use their own files. */
 export const DEMO_EXCERPT_SECONDS = 8;
 
-export const DEMO_STIMULI: StimulusConfig[] = [1, 2, 3, 4].map((n) => ({
-  id: `demo-0${n}`,
-  displayTitle: `Track 0${n}`,
-  audioUrl: `generated:demo-${n}`,
-  artworkUrl: '',
-  descriptiveTags: [`Placeholder ${n}a`, `Placeholder ${n}b`, `Placeholder ${n}c`],
-  enabled: true,
-}));
+export const DEMO_STIMULI: StimulusConfig[] = STIMULUS_CANDIDATES.filter((s) => s.enabled);

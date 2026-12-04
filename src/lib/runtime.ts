@@ -66,6 +66,7 @@ export function validateMode(mode: SessionMode): StimulusValidation {
     required: STUDY.tracksPerParticipant,
     conditionTags,
     allowGenerated: mode === 'demo',
+    descriptiveTagCount: STUDY.descriptiveTagCount,
   });
 }
 
@@ -86,6 +87,15 @@ export function liveReadiness(): Readiness {
 export function configHash(mode: SessionMode): string {
   const enabled = stimuliForMode(mode).filter((s) => s.enabled);
   return fnv1a(JSON.stringify({ STUDY, enabled }));
+}
+
+/** A demo session saved before the accepted clips replaced the placeholder tones. */
+export function isStaleDemoSession(session: { mode: SessionMode; configHash: string; stimuli: { audioUrl: string; descriptiveTags: string[] }[] }): boolean {
+  if (session.mode !== 'demo') return false;
+  if (session.configHash !== configHash('demo')) return true;
+  return session.stimuli.some(
+    (stimulus) => stimulus.audioUrl.startsWith('generated:') || stimulus.descriptiveTags.some((tag) => /^placeholder\b/i.test(tag)),
+  );
 }
 
 /** Resolves a configured asset path against the deployed base URL. */
