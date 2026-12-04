@@ -1,9 +1,7 @@
-import { headerKey, keyMatches, reply } from '../_lib/auth.js';
-import { recordCsv } from '../_lib/record.js';
+const { headerKey, keyMatches, reply } = require('../_lib/auth.js');
+const { recordCsv } = require('../_lib/record.js');
 
-export const config = { runtime: 'nodejs' };
-
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   try {
     if (req.method !== 'GET') return reply(req, res, 405, { ok: false });
     if (!keyMatches(headerKey(req.headers))) return reply(req, res, 401, { ok: false });
@@ -22,6 +20,6 @@ export default async function handler(req, res) {
     return reply(req, res, 200, csv, { 'content-disposition': `attachment; filename="${kind}.csv"` });
   } catch (err) {
     console.error(err);
-    return reply(req, res, 500, { ok: false });
+    return reply(req, res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) });
   }
-}
+};

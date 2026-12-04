@@ -1,10 +1,10 @@
 const KEY = (process.env.RESEARCHER_KEY || 'ZXNYH8JY').trim();
 
-export function researcherKey() {
+function researcherKey() {
   return KEY;
 }
 
-export function keyMatches(given) {
+function keyMatches(given) {
   if (typeof given !== 'string') return false;
   const a = Buffer.from(KEY);
   const b = Buffer.from(given.trim());
@@ -14,14 +14,16 @@ export function keyMatches(given) {
   return diff === 0;
 }
 
-export function headerKey(headers) {
+function headerKey(headers) {
   const value = headers?.['x-researcher-key'] ?? headers?.get?.('x-researcher-key');
   return Array.isArray(value) ? value[0] : value;
 }
 
-export async function readJson(req) {
+async function readJson(req) {
   if (req.body != null && req.body !== '') {
-    return typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    if (typeof req.body === 'string') return JSON.parse(req.body);
+    if (Buffer.isBuffer(req.body)) return JSON.parse(req.body.toString('utf8'));
+    if (typeof req.body === 'object' && !req.body.getReader) return req.body;
   }
   if (typeof req.json === 'function') {
     try {
@@ -36,7 +38,7 @@ export async function readJson(req) {
   return text ? JSON.parse(text) : {};
 }
 
-export async function reply(req, res, status, body, extraHeaders) {
+async function reply(req, res, status, body, extraHeaders) {
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
   const headers = {
     'cache-control': 'no-store',
@@ -50,3 +52,5 @@ export async function reply(req, res, status, body, extraHeaders) {
   }
   return new Response(payload, { status, headers });
 }
+
+module.exports = { researcherKey, keyMatches, headerKey, readJson, reply };

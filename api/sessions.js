@@ -1,9 +1,7 @@
-import { headerKey, keyMatches, readJson, reply } from './_lib/auth.js';
-import { deleteFromRecord, loadRecord, saveToRecord } from './_lib/record.js';
+const { headerKey, keyMatches, readJson, reply } = require('./_lib/auth.js');
+const { deleteFromRecord, loadRecord, saveToRecord } = require('./_lib/record.js');
 
-export const config = { runtime: 'nodejs' };
-
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   try {
     if (req.method === 'POST') {
       const session = await readJson(req);
@@ -29,6 +27,6 @@ export default async function handler(req, res) {
     return reply(req, res, 405, { ok: false });
   } catch (err) {
     console.error(err);
-    return reply(req, res, 500, { ok: false });
+    return reply(req, res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) });
   }
-}
+};

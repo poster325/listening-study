@@ -39,7 +39,7 @@ async function readOne(pathname) {
   }
 }
 
-export async function loadRecord() {
+async function loadRecord() {
   try {
     const { list } = await blobApi();
     const sessions = [];
@@ -60,7 +60,7 @@ export async function loadRecord() {
   }
 }
 
-export async function saveToRecord(session) {
+async function saveToRecord(session) {
   if (!session || typeof session.sessionId !== 'string' || !Array.isArray(session.stimuli)) {
     return { status: 400, body: { ok: false, error: 'Session is missing an id or its recordings.' } };
   }
@@ -83,7 +83,7 @@ export async function saveToRecord(session) {
   }
 }
 
-export async function deleteFromRecord(mode) {
+async function deleteFromRecord(mode) {
   const { sessions, storage } = await loadRecord();
   if (storage === 'unavailable') return { status: 503, body: { ok: false, storage: 'unavailable' } };
   const remove = sessions.filter((s) => s.mode === mode);
@@ -201,10 +201,12 @@ function sessionRows(sessions) {
   });
 }
 
-export async function recordCsv(which) {
+async function recordCsv(which) {
   const { sessions } = await loadRecord();
   if (which === 'recordings') return toCsv(ratingsRows(sessions), RATINGS_COLUMNS);
   const rows = sessionRows(sessions);
   const columns = rows.length ? Object.keys(rows[0]) : ['session_id', 'mode', 'assignment_code', 'session_status'];
   return toCsv(rows, columns);
 }
+
+module.exports = { loadRecord, saveToRecord, deleteFromRecord, recordCsv };
