@@ -58,6 +58,7 @@ export async function uploadSession(session: Session): Promise<'ok' | 'duplicate
       body: JSON.stringify(session),
       signal: AbortSignal.timeout(20000),
     });
+    await res.text().catch(() => '');
     if (res.status === 409) return 'duplicate';
     if (!res.ok) return 'failed';
     return 'ok';
