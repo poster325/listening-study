@@ -310,6 +310,8 @@ export const STUDY = {
   complete: {
     heading: 'Thank you',
     body: 'Your responses have been saved.',
+    savingBody: 'Saving your responses… Please keep this page open until this message changes.',
+    failedBody: 'Your responses are kept in this browser for now.',
     referenceLabel: 'Your session code',
     /** Editable debrief shown only after submission. */
     debrief: [

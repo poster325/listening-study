@@ -5,7 +5,7 @@ import { Button, Card, Spinner } from '../components/ui';
 import { codeAlreadyUsed, uploadSession } from '../lib/api';
 import { shuffleSpecs } from '../lib/questionnaire';
 import { cryptoRng, newSessionId } from '../lib/random';
-import { SCHEDULE, configHash, isStaleDemoSession, liveReadiness, stimuliForMode, stimuliForRecordingGroup, store, validateMode } from '../lib/runtime';
+import { SCHEDULE, configHash, isStaleDemoSession, liveReadiness, resolveAssetUrl, stimuliForMode, stimuliForRecordingGroup, store, validateMode } from '../lib/runtime';
 import { findSlot, normalizeCode } from '../lib/schedule';
 import { createSession, markResumed, type AssignmentInput } from '../lib/session';
 import { DuplicateSubmissionError } from '../lib/storage';
@@ -29,27 +29,61 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
   const [saveError, setSaveError] = useState<string | null>(null);
   const sessionRef = useRef<Session | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const upload = useRef<{ running: boolean; next: Session | null }>({ running: false, next: null });
+  const [syncing, setSyncing] = useState(false);
+
+  // A spreadsheet save takes several seconds, so only the newest copy waits to be sent.
+  const sendLatest = useCallback((next: Session) => {
+    const u = upload.current;
+    u.next = next;
+    if (u.running) return;
+    u.running = true;
+    setSyncing(true);
+    void (async () => {
+      while (u.next) {
+        const s = u.next;
+        u.next = null;
+        let result = await uploadSession(s);
+        for (let attempt = 0; result === 'failed' && s.status === 'completed' && !u.next && attempt < 3; attempt++) {
+          await new Promise((r) => setTimeout(r, 3000));
+          result = await uploadSession(s);
+        }
+        if (result === 'failed' && s.status === 'completed') {
+          setSaveError('Your responses were kept in this browser, but they could not be added to the study spreadsheet. Keep this page open and contact the research team.');
+        } else if (result === 'failed') {
+          console.warn('Study server did not store this session.');
+        } else {
+          setSaveError(null);
+        }
+      }
+      u.running = false;
+      setSyncing(false);
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!syncing) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [syncing]);
 
   const persist = useCallback((next: Session) => {
     saveQueue.current = saveQueue.current
       .then(async () => {
         if (next.status === 'completed') await store.submit(next);
         else await store.save(next);
-        const uploaded = await uploadSession(next);
-        if (uploaded === 'failed' && next.status === 'completed') {
-          setSaveError('Your responses were kept in this browser, but they could not be added to the study spreadsheet. Keep this page open and contact the research team.');
-        } else if (uploaded === 'failed') {
-          console.warn('Study server did not store this session.');
-        } else {
-          setSaveError(null);
-        }
+        sendLatest(next);
       })
       .catch((err) => {
         if (err instanceof DuplicateSubmissionError) return;
         console.error(err);
         setSaveError('Your progress could not be saved on this device. Please keep this page open and contact the research team.');
       });
-  }, []);
+  }, [sendLatest]);
 
   const [enteredCode, setEnteredCode] = useState<string | null>(null);
   const requiresCode = mode === 'live' && STUDY.assignment.mode === 'schedule';
@@ -145,6 +179,14 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
     await store.setActive(mode, s.sessionId);
   }, [mode, forcedCondition, slot, gate, persist]);
 
+  const coverKey = session?.stimuli.map((s) => s.artworkUrl).join('|') ?? '';
+  useEffect(() => {
+    if (!coverKey) return;
+    for (const url of coverKey.split('|')) {
+      if (url) new Image().src = resolveAssetUrl(url);
+    }
+  }, [coverKey]);
+
   const stepKey = session ? `${session.phase}:${session.preIndex}:${session.listenIndex}:${session.background.section}` : 'none';
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -238,7 +280,7 @@ export function ParticipantApp({ mode, forcedCondition, code }: { mode: SessionM
     default:
       return (
         <Shell phase="complete" banner={banner}>
-          <CompleteScreen session={session} />
+          <CompleteScreen session={session} saving={syncing} failed={saveError != null} />
         </Shell>
       );
   }

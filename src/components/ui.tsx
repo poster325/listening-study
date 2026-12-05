@@ -222,10 +222,24 @@ export function TagChips({ tags }: { tags: readonly string[] }) {
 }
 
 /** Neutral artwork: identical for every track unless a configured image is supplied. */
-export function Artwork({ url, className }: { url?: string; className?: string }) {
+export function Artwork({ url, className, onSettled }: { url?: string; className?: string; onSettled?: () => void }) {
   const [failed, setFailed] = useState(false);
   if (url && !failed) {
-    return <img src={url} alt="" onError={() => setFailed(true)} className={cx('aspect-square rounded-lg object-cover shadow-[0_8px_24px_rgba(0,0,0,.5)]', className)} />;
+    return (
+      <img
+        src={url}
+        alt=""
+        ref={(img) => {
+          if (img?.complete) onSettled?.();
+        }}
+        onLoad={onSettled}
+        onError={() => {
+          setFailed(true);
+          onSettled?.();
+        }}
+        className={cx('aspect-square rounded-lg object-cover shadow-[0_8px_24px_rgba(0,0,0,.5)]', className)}
+      />
+    );
   }
   return (
     <div

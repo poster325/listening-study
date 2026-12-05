@@ -1,9 +1,10 @@
 import { STUDY } from '../config/study';
-import { Card, CheckIcon } from '../components/ui';
+import { Card, CheckIcon, Spinner } from '../components/ui';
 import type { Session } from '../lib/types';
 
-export function CompleteScreen({ session }: { session: Session }) {
+export function CompleteScreen({ session, saving, failed }: { session: Session; saving: boolean; failed: boolean }) {
   const t = STUDY.complete;
+  const status = saving ? t.savingBody : failed ? t.failedBody : t.body;
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
@@ -12,7 +13,10 @@ export function CompleteScreen({ session }: { session: Session }) {
         </span>
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{t.heading}</h1>
-          <p className="mt-1 text-muted">{t.body}</p>
+          <p className="mt-1 flex items-center gap-2 text-muted" aria-live="polite">
+            {saving && <Spinner />}
+            {status}
+          </p>
         </div>
       </div>
       <Card>

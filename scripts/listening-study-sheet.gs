@@ -8,7 +8,7 @@
  * screen because a personal script is not reviewed by Google.
  */
 var TOKEN = 'lst_9k3mQ7wP2nX8vR4tL6hJ';
-var SCRIPT = 'handed-out';
+var SCRIPT = 'handed-out-2';
 
 function doGet() {
   var ss = SpreadsheetApp.getActive();
@@ -51,7 +51,8 @@ function saveSession(ss, body) {
   writeSession(ss, session);
   upsert(sheetNamed(ss, 'Responses'), body.response.columns, body.response.rows, session.sessionId);
   upsert(sheetNamed(ss, 'Recordings'), body.recordings.columns, body.recordings.rows, session.sessionId);
-  if (body.codes) writeCodes(ss, body.codes);
+  var codeChanged = !existing || session.status === 'completed' || !ss.getSheetByName('Codes');
+  if (body.codes && codeChanged) writeCodes(ss, body.codes);
   return { ok: true, result: 'saved', sheetUrl: ss.getUrl() };
 }
 
@@ -145,9 +146,9 @@ function writeTable(ss, name, columns, rows) {
     markRange.setDataValidation(rule);
     sheet.getRange(1, mark + 1).setNote('O = you gave this code out. X = not yet.');
     sheet.setColumnWidth(mark + 1, 120);
-    for (var r = 0; r < rows.length; r++) {
-      sheet.getRange(r + 2, mark + 1).setBackground(rows[r][mark] === 'O' ? '#d9ead3' : '#fff3bf');
-    }
+    markRange.setBackgrounds(rows.map(function (row) {
+      return [row[mark] === 'O' ? '#d9ead3' : '#fff3bf'];
+    }));
   }
 }
 
